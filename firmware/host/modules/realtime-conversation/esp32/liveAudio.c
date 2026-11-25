@@ -8,6 +8,7 @@
 #include "io-performance.h"
 #include "esp_webrtc.h"
 #include "liveAudio.h"
+#include "liveAudioFade.h"
 #include "driver/i2s_std.h"
 #include "esp_heap_caps.h"
 #include "esp_ae_rate_cvt.h"
@@ -82,7 +83,15 @@ extern int stackchanInstallOpusPolicy(void);
 #define BLOCK 480
 #define DMA_BLOCKS 3
 #define CAPTURE_BYTES 6400
-#define PLAYBACK_BYTES 19200
+/* 48 kHz mono s16 = 96 bytes/ms. Downlink packets arrive in bursts (measured
+ * gaps up to ~410 ms on a strong link), so after the buffer drains, hold
+ * playback until PREFILL_MS is queued, or until the queue stops growing for
+ * PREFILL_STALL_MS (end of an utterance shorter than the prefill).
+ * 240 ms still rebuffered every ~4 s of speech; 400 ms trades +160 ms latency. */
+#define PREFILL_MS 400
+#define PREFILL_STALL_MS 60
+#define PREFILL_BYTES (PREFILL_MS * 96)
+#define PLAYBACK_BYTES (1000 * 96)
 
 struct LiveAudio {
 	esp_capture_audio_src_if_t source;
@@ -191,19 +200,33 @@ static void audioTask(void *ctx)
 	int16_t *ref = mic + a->chunk, *clean = ref + a->chunk;
 	int accumulated = 0, delay = 0;
 	unsigned idle = 1000, gap = 0;
-	bool gapActive = false;
+	bool gapActive = false, buffering = true, resumed = false;
+	size_t lastQueued = 0;
+	unsigned stall = 0;
+	int16_t lastOut = 0;
 	while (!atomic_load(&a->stopping)) {
+		if (buffering) {
+			size_t queued = xStreamBufferBytesAvailable(a->output);
+			stall = (queued && queued == lastQueued) ? stall + 10 : 0;
+			lastQueued = queued;
+			if (queued >= PREFILL_BYTES || stall >= PREFILL_STALL_MS) { buffering = false; resumed = true; }
+		}
 		/* Non-blocking dequeue: the clock must keep running between utterances. */
-		size_t got = xStreamBufferReceive(a->output, tx, BLOCK * 2, 0);
+		size_t got = buffering ? 0 : xStreamBufferReceive(a->output, tx, BLOCK * 2, 0);
+		if (!buffering && got < BLOCK * 2) { buffering = true; lastQueued = 0; stall = 0; }
 		if (got < BLOCK * 2 && idle < 500) {
 			if (!gapActive) atomic_fetch_add(&a->underruns, 1);
 			gapActive = true; gap += 10;
 			atomic_fetch_add(&a->silenceMs, 10);
 			if (gap > atomic_load(&a->maxSilenceMs)) atomic_store(&a->maxSilenceMs, gap);
 		} else { gapActive = false; gap = 0; }
-		memset((uint8_t *)tx + got, 0, BLOCK * 2 - got);
 		bool audible = false;
 		for (size_t i = 0; i < got / 2; i++) if (abs(tx[i]) > 32) { audible = true; break; }
+		/* Ramp up after a gap, and ramp into the next gap instead of jumping to
+		 * zero (heard as a click). Fade-in first so a short resumed block's tail
+		 * is the value the fade-out continues from. */
+		if (resumed && got) { liveAudioFadeIn(tx, got / 2); resumed = false; }
+		lastOut = liveAudioFadeOut(tx, got / 2, BLOCK, lastOut);
 		/* Missing packets are not evidence of silence. Only received PCM
 		 * can reopen the S3 microphone after playback. */
 		if (audible) { idle = 0; atomic_fetch_add(&a->audibleMs, 10); }
@@ -211,7 +234,8 @@ static void audioTask(void *ctx)
 		atomic_store(&a->outputIdleMs, idle);
 		unsigned volume = atomic_load(&a->volume);
 		for (int i = BLOCK - 1; i >= 0; i--) {
-			int16_t sample = (int32_t)tx[i] * volume / 1024;
+			int32_t scaled = (int32_t)tx[i] * (int32_t)volume / 1024;
+			int16_t sample = scaled > INT16_MAX ? INT16_MAX : scaled < INT16_MIN ? INT16_MIN : scaled;
 			tx[i * 2] = tx[i * 2 + 1] = sample;
 		}
 		size_t written = 0, received = 0;

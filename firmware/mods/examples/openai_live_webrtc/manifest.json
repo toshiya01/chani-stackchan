@@ -11,7 +11,8 @@
       "backendModel": "gpt-6-luna",
       "voice": "marin",
       "instructions": "日本語で短く自然に会話してください。",
-      "volume": 0.1
+      "volume": 0.1,
+      "diagnostics": false
     }
   }
 }

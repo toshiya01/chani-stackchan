@@ -315,7 +315,7 @@ void xs_live_transport_volume(xsMachine *the)
 	LiveTransport *t = xsmcGetHostData(xsThis);
 	if (!t) xsUnknownError("Transport is closed");
 	xsNumberValue value = xsmcToNumber(xsArg(0));
-	if (!(value >= 0 && value <= 1)) xsRangeError("Invalid volume");
+	if (!(value >= 0 && value <= 2)) xsRangeError("Invalid volume");
 	atomic_store(&t->volume, (unsigned)(value * 1024));
 }
 void xs_live_transport_close(xsMachine *the)

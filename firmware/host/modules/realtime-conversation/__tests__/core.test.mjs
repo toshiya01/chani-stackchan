@@ -712,4 +712,21 @@ await test('late injected session creation is finalized through its signaling ad
   equal(hangups, 1)
   equal(h.requests.length, 0)
 })
+await test('volume accepts software gain up to 2 and rejects beyond', async () => {
+  const h = harness()
+  h.c.setVolume(1.5)
+  equal(h.c.volume, 1.5)
+  h.c.setVolume(2)
+  equal(h.c.volume, 2)
+  for (const bad of [-0.1, 2.01, NaN, '1']) {
+    let threw = false
+    try {
+      h.c.setVolume(bad)
+    } catch (error) {
+      threw = error instanceof RangeError
+    }
+    check(threw, `expected RangeError for ${bad}`)
+  }
+  equal(h.c.volume, 2)
+})
 console.log(`${count} tests passed`)

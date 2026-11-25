@@ -1,20 +1,15 @@
 import Modules from 'modules'
+import Net from 'net'
 import { LiveSession } from 'openai-live-session'
 import Timer from 'timer'
 
 const SESSION = 'openai-live:session'
 const MUTE = 'openai-live:mute'
 let session
-const messages = {
-  idle: 'OpenAI 会話を終了しました',
-  connecting: 'OpenAI に接続中',
-  connected: 'OpenAI 会話中',
-  closing: '会話を終了中',
-  configuration: 'API キーを設定してください',
-  error: '会話エラー。もう一度開始してください',
-}
 
 export function onContextCreated(robot) {
+  // AW88298 boots at 250/256; take the last hardware step before software gain
+  if (globalThis.amp) globalThis.amp.volume = 256
   if (!Modules.has('realtimeConversation') || !robot.audio.acquireExclusive || !globalThis.amp) {
     robot.ui.showBalloon('OpenAI WebRTC 対応ホストが必要です')
     return
@@ -35,15 +30,29 @@ export function onContextCreated(robot) {
       // A rendering failure must not prevent session cleanup.
     }
   }
+  const settings = (Modules.has('mod/config') ? Modules.importNow('mod/config').openaiLive : undefined) ?? {}
   session = new LiveSession({
     Conversation,
     audio: robot.audio,
     networkReady: robot.connectivity.network?.ready,
     acquireLowLatency: () => power.acquireLowLatency(),
     amp: globalThis.amp,
-    settings: (Modules.has('mod/config') ? Modules.importNow('mod/config').openaiLive : undefined) ?? {},
+    settings,
     onState(state) {
       const active = ['connecting', 'connected', 'closing'].includes(state)
+      // Opt-in audio stats every 2 s (config openaiLive.diagnostics: true); read with diag_log.py
+      if (settings.diagnostics && state === 'connected' && globalThis.__diagTimer === undefined) {
+        globalThis.__diagTimer = Timer.repeat(() => {
+          const s = session.active?.conversation?.stats
+          if (s)
+            trace(
+              `[diag] ur=${s.underruns} or=${s.overruns} sil=${s.silenceMs} maxSil=${s.maxSilenceMs} aud=${s.audibleMs} ref=${s.referenceLevel} mic=${s.micLevel} heap=${s.freeInternalHeap} rssi=${Net.get('RSSI')}\n`,
+            )
+        }, 2000)
+      } else if (state !== 'connected' && globalThis.__diagTimer !== undefined) {
+        Timer.clear(globalThis.__diagTimer)
+        globalThis.__diagTimer = undefined
+      }
       if (state === 'connected' && mouthTimer === undefined && levels && robot.setMouthOpen) {
         mouthTimer = Timer.repeat(() => {
           const level = levels.levels().referenceLevel ?? 0
@@ -62,7 +71,7 @@ export function onContextCreated(robot) {
       try {
         drawer.setDrawerButtonState(SESSION, active)
         drawer.setDrawerButtonState(MUTE, false)
-        robot.ui.showBalloon(messages[state])
+        // Sakura: state balloon removed (covers face)
       } catch {
         // Display failures must not prevent native audio/radio cleanup.
       }
@@ -70,6 +79,17 @@ export function onContextCreated(robot) {
       trace(`[openai-live] ${state}\n`)
     },
   })
+  // Sakura: tap the head touch panel to start/stop the session
+  // host exposes the head panel as robot.touchPanel (see default-behavior/on-context-created.ts)
+  const touchPanel = robot.touchPanel ?? robot.input?.touchPanel
+  trace(`[openai-live] head touch ${touchPanel ? 'ready' : 'missing'}\n`)
+  const onHeadTap = (event) => {
+    if (event.gesture !== 'release' || !event.tap) return
+    if (session.active) void session.stop()
+    else void session.start()
+  }
+  if (touchPanel?.subscribe) touchPanel.subscribe(onHeadTap)
+  else if (touchPanel) touchPanel.onEvent = onHeadTap
   drawer.addDrawerButton({
     key: SESSION,
     label: 'OpenAI 会話',

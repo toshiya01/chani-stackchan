@@ -188,8 +188,9 @@ export default class Conversation {
   }
 
   setVolume(value) {
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1)
-      throw new RangeError('volume must be between 0 and 1')
+    // >1 is software gain (CoreS3 speaker is quiet at unity); native side clips
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 2)
+      throw new RangeError('volume must be between 0 and 2')
     this.#transport?.setVolume(value)
     this.#volume = value
   }

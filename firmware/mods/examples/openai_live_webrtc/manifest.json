@@ -2,7 +2,9 @@
   "include": ["$(MODDABLE)/examples/manifest_mod.json"],
   "modules": {
     "*": ["./mod"],
-    "openai-live-session": "./session"
+    "openai-live-session": "./session",
+    "openai-live-motion": "./conversation-motion",
+    "openai-live-head-tap": "./head-tap"
   },
   "config": {
     "openaiLive": {
@@ -12,7 +14,8 @@
       "voice": "marin",
       "instructions": "日本語で短く自然に会話してください。",
       "volume": 0.1,
-      "diagnostics": false
+      "diagnostics": false,
+      "motion": false
     }
   }
 }

@@ -1,13 +1,30 @@
 import Modules from 'modules'
 import Net from 'net'
+import { createHeadTap } from 'openai-live-head-tap'
+import { createConversationMotion } from 'openai-live-motion'
 import { LiveSession } from 'openai-live-session'
 import Timer from 'timer'
 
 const SESSION = 'openai-live:session'
 const MUTE = 'openai-live:mute'
+const MOTION_INTERVAL_MS = 300
+const PETTING_PAUSE_MS = 4000
+const BLINK_MIN_MS = 3000
+const BLINK_JITTER_MS = 3000
+const BLINK_CLOSED_MS = 120
+const HEAD_LED = 'head'
 let session
 
-export function onContextCreated(robot) {
+export function onContextCreated(robot, options) {
+  // A MOD's onContextCreated replaces the host default; run it first so petting,
+  // IMU reactions, look-around and the emotion/face drawer keep working.
+  const config = (Modules.has('mod/config') ? Modules.importNow('mod/config').openaiLive : undefined) ?? {}
+  try {
+    if (config.defaultBehavior !== false && Modules.has('app-default-behavior'))
+      Modules.importNow('app-default-behavior').onContextCreated?.(robot, options)
+  } catch (error) {
+    trace(`[openai-live] default behavior failed: ${error?.message ?? error}\n`)
+  }
   // AW88298 boots at 250/256; take the last hardware step before software gain
   if (globalThis.amp) globalThis.amp.volume = 256
   if (!Modules.has('realtimeConversation') || !robot.audio.acquireExclusive || !globalThis.amp) {
@@ -30,7 +47,25 @@ export function onContextCreated(robot) {
       // A rendering failure must not prevent session cleanup.
     }
   }
-  const settings = (Modules.has('mod/config') ? Modules.importNow('mod/config').openaiLive : undefined) ?? {}
+  const settings = config
+  const motion =
+    settings.motion === false || !robot.setPose
+      ? undefined
+      : createConversationMotion({
+          move: (rotation, seconds) => robot.setPose({ position: { ...robot.pose.body.position }, rotation }, seconds),
+          setTorque: (value) => robot.setTorque(value),
+          now: () => Date.now(),
+          log: trace,
+        })
+  let motionTimer, blinkTimer
+  function setEyes(value) {
+    try {
+      robot.setEyeOpen('left', value)
+      robot.setEyeOpen('right', value)
+    } catch {
+      // A rendering failure must not prevent session cleanup.
+    }
+  }
   session = new LiveSession({
     Conversation,
     audio: robot.audio,
@@ -63,15 +98,44 @@ export function onContextCreated(robot) {
         mouthTimer = undefined
         updateMouth(0)
       }
+      // Continuous face motion (30 fps redraw) starves the live audio task on the shared
+      // PSRAM bus: stats froze and speech broke up. Keep it off and blink cheaply instead.
       try {
         robot.ui.setFaceMotionEnabled?.(!active)
       } catch {
         // Optional face controls must not prevent session cleanup.
       }
+      if (state === 'connected' && blinkTimer === undefined && robot.setEyeOpen) {
+        const blink = () => {
+          setEyes(0)
+          Timer.set(() => setEyes(1), BLINK_CLOSED_MS)
+          blinkTimer = Timer.set(blink, BLINK_MIN_MS + Math.random() * BLINK_JITTER_MS)
+        }
+        blinkTimer = Timer.set(blink, BLINK_MIN_MS)
+      } else if (state !== 'connected' && blinkTimer !== undefined) {
+        Timer.clear(blinkTimer)
+        blinkTimer = undefined
+        setEyes(1)
+      }
+      if (state === 'connected' && motion && motionTimer === undefined) {
+        motionTimer = Timer.repeat(() => {
+          const audio = levels?.levels() ?? {}
+          const micLevel = session.active?.conversation?.stats?.micLevel ?? 0
+          void motion.tick({ ...audio, micLevel })
+        }, MOTION_INTERVAL_MS)
+      } else if (state !== 'connected' && motionTimer !== undefined) {
+        Timer.clear(motionTimer)
+        motionTimer = undefined
+        void motion.stop()
+      }
       try {
         drawer.setDrawerButtonState(SESSION, active)
         drawer.setDrawerButtonState(MUTE, false)
-        // Sakura: state balloon removed (covers face)
+        // Sakura: state balloon removed (covers face); the head LED ring shows state instead
+        const light = robot.lighting
+        if (state === 'connecting') light?.lightBlink(HEAD_LED, 0, 0, 32, 300)
+        else if (state === 'connected') light?.lightOn(HEAD_LED, 0, 12, 0)
+        else light?.lightOff(HEAD_LED)
       } catch {
         // Display failures must not prevent native audio/radio cleanup.
       }
@@ -83,11 +147,14 @@ export function onContextCreated(robot) {
   // host exposes the head panel as robot.touchPanel (see default-behavior/on-context-created.ts)
   const touchPanel = robot.touchPanel ?? robot.input?.touchPanel
   trace(`[openai-live] head touch ${touchPanel ? 'ready' : 'missing'}\n`)
-  const onHeadTap = (event) => {
-    if (event.gesture !== 'release' || !event.tap) return
-    if (session.active) void session.stop()
-    else void session.start()
-  }
+  const onHeadTap = createHeadTap({
+    onTap: () => {
+      if (session.active) void session.stop()
+      else void session.start()
+    },
+    // The default behavior's petting reaction moves the head on swipes; yield the servos.
+    onSwipe: () => motion?.pause(PETTING_PAUSE_MS),
+  })
   if (touchPanel?.subscribe) touchPanel.subscribe(onHeadTap)
   else if (touchPanel) touchPanel.onEvent = onHeadTap
   drawer.addDrawerButton({

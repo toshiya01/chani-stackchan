@@ -34,7 +34,14 @@ export function createTransport({ Timer, Base, native: binding, ArrayBuffer: Buf
       }
     }
     start(options) {
-      binding('xs_live_transport_start').call(this, options?.captureOnly === true)
+      // apiKey is read only by key-authenticated transports (Gemini); WebRTC ignores it.
+      binding('xs_live_transport_start').call(
+        this,
+        options?.captureOnly === true,
+        options?.apiKey,
+        options?.endpoint,
+        options?.discard === true,
+      )
     }
     acceptAnswer(sdp) {
       binding('xs_live_transport_answer').call(this, sdp)

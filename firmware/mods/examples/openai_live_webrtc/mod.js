@@ -27,11 +27,12 @@ export function onContextCreated(robot, options) {
   }
   // AW88298 boots at 250/256; take the last hardware step before software gain
   if (globalThis.amp) globalThis.amp.volume = 256
-  if (!Modules.has('realtimeConversation') || !robot.audio.acquireExclusive || !globalThis.amp) {
+  const conversationModule = config.provider === 'gemini' ? 'geminiLive' : 'realtimeConversation'
+  if (!Modules.has(conversationModule) || !robot.audio.acquireExclusive || !globalThis.amp) {
     robot.ui.showBalloon('OpenAI WebRTC 対応ホストが必要です')
     return
   }
-  const Conversation = Modules.importNow('realtimeConversation')
+  const Conversation = Modules.importNow(conversationModule)
   const power = Modules.importNow('network-power')
   const levels = Modules.has('io-performance') ? Modules.importNow('io-performance') : undefined
   const drawer = robot.ui.drawer
@@ -73,6 +74,7 @@ export function onContextCreated(robot, options) {
     acquireLowLatency: () => power.acquireLowLatency(),
     amp: globalThis.amp,
     settings,
+    log: trace,
     onState(state) {
       const active = ['connecting', 'connected', 'closing'].includes(state)
       // Opt-in audio stats every 2 s (config openaiLive.diagnostics: true); read with diag_log.py
@@ -81,14 +83,21 @@ export function onContextCreated(robot, options) {
           const s = session.active?.conversation?.stats
           if (s)
             trace(
-              `[diag] ur=${s.underruns} or=${s.overruns} sil=${s.silenceMs} maxSil=${s.maxSilenceMs} aud=${s.audibleMs} ref=${s.referenceLevel} mic=${s.micLevel} heap=${s.freeInternalHeap} rssi=${Net.get('RSSI')}\n`,
+              `[diag] ur=${s.underruns} or=${s.overruns} sil=${s.silenceMs} maxSil=${s.maxSilenceMs} aud=${s.audibleMs} ref=${s.referenceLevel} mic=${s.micLevel} heap=${s.freeInternalHeap} rssi=${Net.get('RSSI')} mc=${s.micChunks ?? '-'} md=${s.micDrops ?? '-'} ps=${power.getWiFiPowerSaveMode?.() ?? '-'} am=${s.audioMessages ?? '-'} rx=${s.rxSamples ?? '-'} rb=${s.rxBytes ?? '-'} rf=${s.rxFrames ?? '-'} hmax=${s.handleMaxUs ?? '-'} gmax=${s.midFrameGapMaxMs ?? '-'}\n`,
             )
         }, 2000)
       } else if (state !== 'connected' && globalThis.__diagTimer !== undefined) {
         Timer.clear(globalThis.__diagTimer)
         globalThis.__diagTimer = undefined
       }
-      if (state === 'connected' && mouthTimer === undefined && levels && robot.setMouthOpen) {
+      // Redrawing the mouth during playback competes with Wi-Fi for memory/CPU; openaiLive.mouth:false turns it off.
+      if (
+        settings.mouth !== false &&
+        state === 'connected' &&
+        mouthTimer === undefined &&
+        levels &&
+        robot.setMouthOpen
+      ) {
         mouthTimer = Timer.repeat(() => {
           const level = levels.levels().referenceLevel ?? 0
           updateMouth(Math.min(10, Math.round(level / 200)) / 10)

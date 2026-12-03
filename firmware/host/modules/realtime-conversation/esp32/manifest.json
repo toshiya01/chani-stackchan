@@ -1,10 +1,13 @@
 {
   "modules": {
     "realtimeConversation/transport": "./transport.js",
+    "realtimeConversation/gemini-transport": "./gemini-transport.js",
     "*": [
       "./transport.c",
       "./media-init.c",
       "./liveAudio.c",
+      "./geminiTransport.c",
+      "./geminiMessage.c",
       "../../../platforms/m5stackchan_cores3/io-performance.c",
       "../../../platforms/m5stackchan_cores3/media-scheduler.c",
       "../../../platforms/m5stackchan_cores3/opus-policy.c"
@@ -12,7 +15,7 @@
     "io-performance": "../../../platforms/m5stackchan_cores3/io-performance"
   },
   "build": {
-    "C_FLAGS": "$(C_COMMON_FLAGS) -Wno-implicit-function-declaration -std=gnu17 $(C_FLAGS_SUBPLATFORM) -I$(ESP_WEBRTC_SOLUTION)/components/esp_webrtc/include -I$(ESP_WEBRTC_SOLUTION)/components/esp_webrtc/impl/whip_signal/include -I$(ESP_WEBRTC_SOLUTION)/components/esp_webrtc/impl/janus_signal/include -I$(ESP_WEBRTC_SOLUTION)/components/esp_peer/include -I$(ESP_WEBRTC_SOLUTION)/components/media_lib_utils/include -I$(ESP_WEBRTC_SOLUTION)/components/webrtc_utils -I$(ESP_WEBRTC_SOLUTION)/components/av_render/include -I$(MODDABLE)/modules/piu/MC -I$(STACKCHAN_REALTIME_PLATFORM)",
+    "C_FLAGS": "$(C_COMMON_FLAGS) -Wno-implicit-function-declaration -std=gnu17 $(C_FLAGS_SUBPLATFORM) -I$(ESP_WEBRTC_SOLUTION)/components/esp_webrtc/include -I$(ESP_WEBRTC_SOLUTION)/components/esp_webrtc/impl/whip_signal/include -I$(ESP_WEBRTC_SOLUTION)/components/esp_webrtc/impl/janus_signal/include -I$(ESP_WEBRTC_SOLUTION)/components/esp_peer/include -I$(ESP_WEBRTC_SOLUTION)/components/media_lib_utils/include -I$(ESP_WEBRTC_SOLUTION)/components/webrtc_utils -I$(ESP_WEBRTC_SOLUTION)/components/av_render/include -I$(IDF_PATH)/components/tcp_transport/include -I$(MODDABLE)/modules/piu/MC -I$(STACKCHAN_REALTIME_PLATFORM)",
     "STACKCHAN_REALTIME_PLATFORM": "./../../../platforms/m5stackchan_cores3"
   },
   "esp32Config": {
@@ -65,6 +68,11 @@
       "name": "media_lib_sal",
       "version": "~0.9",
       "includes": ["include", "include/port"]
+    },
+    {
+      "name": "esp_websocket_client",
+      "version": "~1.4.0",
+      "includes": ["include"]
     },
     {
       "name": "cjson",

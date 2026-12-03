@@ -211,3 +211,31 @@ test('late error/closed callbacks from an old session cannot stop its replacemen
   assert.equal(f.states.at(-1), 'connected')
   await f.session.stop()
 })
+test('provider gemini passes the Gemini key, model, voice and VAD, not OpenAI delegation', async () => {
+  const f = fixture({
+    settings: {
+      provider: 'gemini',
+      apiKey: '',
+      geminiApiKey: 'AIza-unit-test',
+      geminiModel: 'gemini-4-live',
+      geminiVoice: 'Leda',
+      vadSilenceMs: 500,
+      instructions: 'cute',
+      volume: 1.2,
+    },
+  })
+  assert.equal(await f.session.start(), true)
+  const { options } = f.instances[0]
+  assert.equal(options.apiKey, 'AIza-unit-test')
+  assert.equal(options.model, 'gemini-4-live')
+  assert.equal(options.voice, 'Leda')
+  assert.equal(options.vadSilenceMs, 500)
+  assert.equal(options.instructions, 'cute')
+  assert.equal(options.delegation, undefined)
+  assert.equal(f.instances[0].volume, 1.2)
+})
+test('provider gemini without a Gemini key is a configuration failure', async () => {
+  const f = fixture({ settings: { provider: 'gemini', apiKey: 'openai-key-present' } })
+  assert.equal(await f.session.start(), false)
+  assert.equal(f.instances.length, 0)
+})

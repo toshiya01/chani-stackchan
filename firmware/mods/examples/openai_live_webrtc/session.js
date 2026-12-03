@@ -1,8 +1,8 @@
 // Conversation owns the protocol, native media and HTTP worker. This adapter
 // only coordinates the host's audio/radio ownership and explicit user actions.
 export class LiveSession {
-  constructor({ Conversation, audio, networkReady, acquireLowLatency, amp, settings, onState }) {
-    Object.assign(this, { Conversation, audio, networkReady, acquireLowLatency, amp, settings, onState })
+  constructor({ Conversation, audio, networkReady, acquireLowLatency, amp, settings, onState, log }) {
+    Object.assign(this, { Conversation, audio, networkReady, acquireLowLatency, amp, settings, onState, log })
   }
 
   start() {
@@ -16,7 +16,9 @@ export class LiveSession {
 
   async connect(entry) {
     try {
-      if (typeof this.settings.apiKey !== 'string' || !this.settings.apiKey.trim()) {
+      const gemini = this.settings.provider === 'gemini'
+      const key = gemini ? this.settings.geminiApiKey : this.settings.apiKey
+      if (typeof key !== 'string' || !key.trim()) {
         entry.failure = 'configuration'
         return false
       }
@@ -29,16 +31,29 @@ export class LiveSession {
       // Return it to the SDK's 24 kHz baseline after native audio has stopped.
       entry.ampChanged = true
       this.amp.sampleRate = 48000
+      const provider = gemini
+        ? {
+            apiKey: key,
+            model: this.settings.geminiModel,
+            voice: this.settings.geminiVoice,
+            vadSilenceMs: this.settings.vadSilenceMs,
+            endpoint: this.settings.geminiEndpoint,
+            discard: this.settings.geminiDiscard,
+          }
+        : {
+            apiKey: key,
+            model: this.settings.model,
+            voice: this.settings.voice,
+            delegation: {
+              type: 'responses',
+              responses: { model: this.settings.backendModel ?? 'gpt-6-luna' },
+            },
+          }
       const conversation = new this.Conversation({
-        apiKey: this.settings.apiKey,
-        model: this.settings.model,
-        voice: this.settings.voice,
+        ...provider,
         instructions: this.settings.instructions,
-        delegation: {
-          type: 'responses',
-          responses: { model: this.settings.backendModel ?? 'gpt-6-luna' },
-        },
-        onError: () => {
+        onError: (error) => {
+          this.#logError(error)
           if (this.active !== entry) return
           entry.failure = 'error'
           void this.stop()
@@ -54,8 +69,11 @@ export class LiveSession {
       if (entry.cancelled || this.active !== entry) return false
       this.onState('connected')
       return true
-    } catch {
-      if (!entry.cancelled) entry.failure = 'error'
+    } catch (error) {
+      if (!entry.cancelled) {
+        entry.failure = 'error'
+        this.#logError(error)
+      }
       return false
     } finally {
       if (entry.failure && this.active === entry) await this.stop()
@@ -113,5 +131,12 @@ export class LiveSession {
       }
       return false
     }
+  }
+
+  // Code, stage and message only: errors here never carry keys or transcripts.
+  #logError(error) {
+    this.log?.(
+      `[openai-live] error code=${error?.code ?? '-'} stage=${error?.stage ?? '-'} ${error?.message ?? error}\n`,
+    )
   }
 }

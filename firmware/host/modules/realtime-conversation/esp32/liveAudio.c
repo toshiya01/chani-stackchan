@@ -90,8 +90,15 @@ extern int stackchanInstallOpusPolicy(void);
  * 240 ms still rebuffered every ~4 s of speech; 400 ms trades +160 ms latency. */
 #define PREFILL_MS 400
 #define PREFILL_STALL_MS 60
+/* Direct (WebSocket) sources deliver 100-300 ms chunks with gaps between them;
+ * releasing after 60 ms played each chunk alone and stuttered. */
+#define DIRECT_PREFILL_STALL_MS 300
 #define PREFILL_BYTES (PREFILL_MS * 96)
 #define PLAYBACK_BYTES (1000 * 96)
+/* Gemini sends a whole answer faster than real time. The WebSocket task writes
+ * here while holding the client lock, so a full 1 s buffer blocked it and starved
+ * the uplink (send timeouts). 8 s of PSRAM absorbs a short answer outright. */
+#define DIRECT_PLAYBACK_BYTES (8000 * 96)
 
 struct LiveAudio {
 	esp_capture_audio_src_if_t source;
@@ -109,7 +116,7 @@ struct LiveAudio {
 	atomic_uint outputIdleMs, silenceMs, maxSilenceMs;
 	atomic_uint audibleMs;
 	atomic_int error;
-	bool taskStarted, txEnabled, rxEnabled;
+	bool taskStarted, txEnabled, rxEnabled, direct;
 	uint32_t pts;
 	int chunk;
 	_Atomic(const char *) stage;
@@ -141,6 +148,14 @@ static esp_capture_err_t sourceStart(esp_capture_audio_src_if_t *s)
 /* Optional application DSP/test source. Runs on the native capture task, never
  * the JS event loop. Implementations must be bounded and non-blocking. */
 __attribute__((weak)) void liveAudioTransformCapture(int16_t *samples, size_t count) {}
+/* Shared by the WebRTC source and direct mode: silence while muted or while
+ * the speaker is active (echo), otherwise apply the optional transform. */
+static void gateCapture(LiveAudio *a, int16_t *pcm, size_t count)
+{
+	if (atomic_load(&a->muted) || atomic_load(&a->outputIdleMs) < 500) memset(pcm, 0, count * 2);
+	else liveAudioTransformCapture(pcm, count);
+	atomic_fetch_add(&a->sourceSamples, count);
+}
 static esp_capture_err_t sourceRead(esp_capture_audio_src_if_t *s, esp_capture_stream_frame_t *frame)
 {
 	LiveAudio *a = (LiveAudio *)s;
@@ -149,11 +164,7 @@ static esp_capture_err_t sourceRead(esp_capture_audio_src_if_t *s, esp_capture_s
 	while (offset < frame->size && atomic_load(&a->reading) && !atomic_load(&a->stopping))
 		offset += xStreamBufferReceive(a->input, frame->data + offset, frame->size - offset, pdMS_TO_TICKS(50));
 	if (offset != frame->size) return ESP_CAPTURE_ERR_NOT_SUPPORTED;
-	if (atomic_load(&a->muted)
-		|| atomic_load(&a->outputIdleMs) < 500
-	) memset(frame->data, 0, frame->size);
-	else liveAudioTransformCapture((int16_t *)frame->data, frame->size / 2);
-	atomic_fetch_add(&a->sourceSamples, frame->size / 2);
+	gateCapture(a, (int16_t *)frame->data, frame->size / 2);
 	frame->pts = a->pts / 16;
 	a->pts += frame->size / 2;
 	return ESP_CAPTURE_ERR_OK;
@@ -209,7 +220,7 @@ static void audioTask(void *ctx)
 			size_t queued = xStreamBufferBytesAvailable(a->output);
 			stall = (queued && queued == lastQueued) ? stall + 10 : 0;
 			lastQueued = queued;
-			if (queued >= PREFILL_BYTES || stall >= PREFILL_STALL_MS) { buffering = false; resumed = true; }
+			if (queued >= PREFILL_BYTES || stall >= (a->direct ? DIRECT_PREFILL_STALL_MS : PREFILL_STALL_MS)) { buffering = false; resumed = true; }
 		}
 		/* Non-blocking dequeue: the clock must keep running between utterances. */
 		size_t got = buffering ? 0 : xStreamBufferReceive(a->output, tx, BLOCK * 2, 0);
@@ -230,7 +241,9 @@ static void audioTask(void *ctx)
 		/* Missing packets are not evidence of silence. Only received PCM
 		 * can reopen the S3 microphone after playback. */
 		if (audible) { idle = 0; atomic_fetch_add(&a->audibleMs, 10); }
-		else if (got == BLOCK * 2 && idle < 10000) idle += 10;
+		/* WebRTC renders silence frames between turns; a direct source sends nothing,
+		 * so an empty block also counts as quiet or the mic would stay gated forever. */
+		else if ((got == BLOCK * 2 || (a->direct && !got)) && idle < 10000) idle += 10;
 		atomic_store(&a->outputIdleMs, idle);
 		unsigned volume = atomic_load(&a->volume);
 		for (int i = BLOCK - 1; i >= 0; i--) {
@@ -285,20 +298,23 @@ static void audioTask(void *ctx)
 int liveAudioOpen(LiveAudio **out, esp_webrtc_media_provider_t *provider)
 {
   atomic_store(&quiesceAudio, false);
-  int err = stackchanMediaAdapter();
-  if (!err) err = stackchanInstallOpusPolicy();
+  int err = 0;
+  // Direct mode carries raw PCM; the WebRTC media library and Opus are unused.
+  if (provider) err = stackchanMediaAdapter();
+  if (!err && provider) err = stackchanInstallOpusPolicy();
   if (err) return err;
   stackchanAudioReset();
 	LiveAudio *a = calloc(1, sizeof(*a));
 	if (!a) return ESP_ERR_NO_MEM;
 	*out = a;
+	a->direct = !provider; /* set before the audio task reads it */
 	atomic_store(&a->volume, 512);
 	a->source = (esp_capture_audio_src_if_t){.open = sourceOpen, .get_support_codecs = sourceCodecs,
 		.negotiate_caps = sourceNegotiate, .start = sourceStart, .read_frame = sourceRead,
 		.abort = sourceStop, .stop = sourceStop, .close = sourceStop};
 	a->stage = "audio_buffers";
 	a->input = audioStreamCreate(CAPTURE_BYTES, 1);
-	a->output = audioStreamCreate(PLAYBACK_BYTES, 1);
+	a->output = audioStreamCreate(a->direct ? DIRECT_PLAYBACK_BYTES : PLAYBACK_BYTES, 1);
 	a->stage = "aec_create";
 	if (!a->input || !a->output) return ESP_ERR_NO_MEM;
 	a->chunk = 160;
@@ -339,6 +355,14 @@ int liveAudioOpen(LiveAudio **out, esp_webrtc_media_provider_t *provider)
 	a->stage = "audio_task";
 	if (xTaskCreatePinnedToCore(audioTask, "live_audio", 8192, a, 20, NULL, 0) != pdPASS) return ESP_ERR_NO_MEM;
 	a->taskStarted = true;
+	if (!provider) {
+		/* Direct mode: the caller pulls 16 kHz capture and pushes 48 kHz playback. */
+		atomic_store(&a->reading, true);
+		portENTER_CRITICAL(&audioLock);
+		activeAudio = a;
+		portEXIT_CRITICAL(&audioLock);
+		return 0;
+	}
 	esp_capture_cfg_t capture = {.sync_mode = ESP_CAPTURE_SYNC_MODE_AUDIO, .audio_src = &a->source};
 	a->stage = "capture_open";
 	if ((err = esp_capture_open(&capture, &a->capture))) return err;
@@ -404,6 +428,32 @@ void xs_live_audio_quiesce(xsMachine *the) {
   atomic_store(&quiesceAudio, true);
 }
 void liveAudioVolume(LiveAudio *a, unsigned volume) { if (a) atomic_store(&a->volume, volume); }
+size_t liveAudioReadCapture(LiveAudio *a, int16_t *pcm, size_t count, uint32_t timeoutMs)
+{
+	size_t offset = 0, bytes = count * 2;
+	TickType_t start = xTaskGetTickCount(), wait = pdMS_TO_TICKS(timeoutMs);
+	while (offset < bytes && !atomic_load(&a->stopping)) {
+		TickType_t elapsed = xTaskGetTickCount() - start;
+		if (elapsed >= wait) break;
+		offset += xStreamBufferReceive(a->input, (uint8_t *)pcm + offset, bytes - offset, wait - elapsed);
+	}
+	// shortcut: a stalled read drops its partial chunk; callers wait >2x the chunk length
+	if (offset != bytes) return 0;
+	gateCapture(a, pcm, count);
+	return count;
+}
+int liveAudioWritePlayback(LiveAudio *a, const int16_t *pcm, size_t count)
+{
+	size_t offset = 0, bytes = count * 2;
+	while (offset < bytes && !atomic_load(&a->stopping))
+		offset += xStreamBufferSend(a->output, (const uint8_t *)pcm + offset, bytes - offset, pdMS_TO_TICKS(50));
+	return offset == bytes ? 0 : -1;
+}
+void liveAudioFlushPlayback(LiveAudio *a)
+{
+	/* The audio task only reads with a zero timeout, so a reset cannot race a blocked reader. */
+	if (a) xStreamBufferReset(a->output);
+}
 int liveAudioError(LiveAudio *a) { return a ? atomic_load(&a->error) : 0; }
 const char *liveAudioStage(LiveAudio *a) { return a ? a->stage : "audio_allocate"; }
 void liveAudioStats(LiveAudio *a, LiveAudioStats *s)

@@ -114,7 +114,8 @@
     "setup:webrtc": "node scripts/setup-webrtc.mjs",
     "test:media-before-transport:build:cores3": "node scripts/run-mcconfig.mjs -i -m -p esp32/m5stack_cores3 -t build \"$PWD/host/app/manifest_media_before_transport.test.json\"",
     "test:media-before-transport:build:m5stackchan_cores3": "node scripts/run-mcconfig.mjs -i -m -p esp32:./host/platforms/m5stackchan_cores3 -t build \"$PWD/host/app/manifest_media_before_transport.test.json\"",
-    "test:live-audio-fade": "cc -Wall -Wextra -Ihost/modules/realtime-conversation/esp32 host/modules/realtime-conversation/__tests__/live-audio-fade/fade_test.c -o dist-tests-fade && ./dist-tests-fade && rm -f dist-tests-fade"
+    "test:live-audio-fade": "cc -Wall -Wextra -Ihost/modules/realtime-conversation/esp32 host/modules/realtime-conversation/__tests__/live-audio-fade/fade_test.c -o dist-tests-fade && ./dist-tests-fade && rm -f dist-tests-fade",
+    "test:gemini-native": "cc -Wall -Wextra -Ihost/modules/realtime-conversation/esp32 -Idist/tmp/esp32/m5stackchan_cores3/release/stack-chan-host/xsProj-esp32s3/managed_components/espressif__cjson/cJSON host/modules/realtime-conversation/__tests__/gemini-native/gemini_native_test.c host/modules/realtime-conversation/esp32/geminiMessage.c dist/tmp/esp32/m5stackchan_cores3/release/stack-chan-host/xsProj-esp32s3/managed_components/espressif__cjson/cJSON/cJSON.c -o dist-tests-gemini && ./dist-tests-gemini && rm -f dist-tests-gemini"
   },
   "type": "module",
   "repository": {

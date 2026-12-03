@@ -16,7 +16,16 @@ typedef struct {
 	unsigned audibleMs;
 } LiveAudioStats;
 
+/* provider == NULL opens direct mode (no esp_capture/av_render) for non-WebRTC
+ * transports, which then use liveAudioReadCapture/liveAudioWritePlayback. */
 int liveAudioOpen(LiveAudio **audio, esp_webrtc_media_provider_t *provider);
+/* Direct mode: 16 kHz mono PCM16 microphone, gated while the speaker is active.
+ * Returns samples read (count) or 0 on timeout/stop. */
+size_t liveAudioReadCapture(LiveAudio *audio, int16_t *pcm, size_t count, uint32_t timeoutMs);
+/* Direct mode: 48 kHz mono PCM16 playback; blocks while the 1 s buffer is full. */
+int liveAudioWritePlayback(LiveAudio *audio, const int16_t *pcm, size_t count);
+/* Drop queued playback (server barge-in). */
+void liveAudioFlushPlayback(LiveAudio *audio);
 void liveAudioStop(LiveAudio *audio);
 void liveAudioClose(LiveAudio *audio);
 void liveAudioMute(LiveAudio *audio, bool mute);

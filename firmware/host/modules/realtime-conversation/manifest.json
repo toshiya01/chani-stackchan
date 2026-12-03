@@ -13,7 +13,9 @@
     "realtimeConversation/http-options": "./http-options",
     "realtimeConversation/http-core": "./http-core",
     "realtimeConversation/http-worker": "./http-worker",
-    "realtimeConversation/http-queue": "./http-queue"
+    "realtimeConversation/http-queue": "./http-queue",
+    "realtimeConversation/gemini": "./gemini",
+    "geminiLive": "./geminiLive"
   },
   "platforms": {
     "...": {

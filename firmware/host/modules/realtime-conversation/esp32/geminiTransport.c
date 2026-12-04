@@ -94,6 +94,7 @@ static void onInterrupted(void *ctx)
 	GeminiTransport *t = ctx;
 	atomic_fetch_add(&t->interruptions, 1);
 	liveAudioFlushPlayback(t->audio);
+	liveAudioTurnComplete(t->audio); /* a barge-in ends the answer; the empty queue is not a stall */
 }
 static void onAudio(void *ctx, const int16_t *pcm, size_t n)
 {
@@ -111,7 +112,8 @@ static void onAudio(void *ctx, const int16_t *pcm, size_t n)
 	liveAudioWritePlayback(t->audio, t->upsampled, n * 2);
 }
 static void onForward(void *ctx, const char *json) { enqueue(ctx, kMessage, json); }
-static const GeminiMessageSink sink = {onSetupComplete, onInterrupted, onAudio, onForward};
+static void onTurnComplete(void *ctx) { liveAudioTurnComplete(((GeminiTransport *)ctx)->audio); }
+static const GeminiMessageSink sink = {onSetupComplete, onInterrupted, onAudio, onForward, onTurnComplete};
 
 static void onWebSocket(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
@@ -423,6 +425,7 @@ void xs_gemini_transport_stats(xsMachine *the)
 	STAT("micChunks", atomic_load(&t->micChunks));
 	STAT("micDrops", atomic_load(&t->micDrops));
 	STAT("rxSamples", atomic_load(&t->rxSamples));
+	STAT("prefillMs", s.prefillMs);
 	STAT("rxBytes", atomic_load(&t->rxBytes));
 	STAT("rxFrames", atomic_load(&t->rxFrames));
 	STAT("handleMaxUs", atomic_load(&t->handleMaxUs));

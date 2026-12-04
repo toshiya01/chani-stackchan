@@ -43,6 +43,7 @@ int geminiHandleMessage(const char *json, size_t len, const GeminiMessageSink *s
 	cJSON *content = cJSON_GetObjectItemCaseSensitive(root, "serverContent");
 	if (content) {
 		if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(content, "interrupted"))) sink->onInterrupted(ctx);
+		if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(content, "turnComplete"))) sink->onTurnComplete(ctx);
 		cJSON *turn = cJSON_GetObjectItemCaseSensitive(content, "modelTurn");
 		if (turn) {
 			playAndStripAudio(turn, sink, ctx);

@@ -36,6 +36,7 @@ static void testUpsampleIsContinuousAcrossCalls(void) {
 }
 
 typedef struct { int setup, interrupted, turns, samples; char forwarded[512]; } Sink;
+static void onTurnComplete(void *c) { ((Sink *)c)->turns++; }
 static void onSetup(void *c) { ((Sink *)c)->setup++; }
 static void onInterrupted(void *c) { ((Sink *)c)->interrupted++; }
 static void onAudio(void *c, const int16_t *pcm, size_t n) {
@@ -44,7 +45,7 @@ static void onAudio(void *c, const int16_t *pcm, size_t n) {
 	assert(pcm[0] == 0x0201); /* little-endian bytes 01 02 */
 }
 static void onForward(void *c, const char *json) { snprintf(((Sink *)c)->forwarded, sizeof ((Sink *)c)->forwarded, "%s", json); }
-static const GeminiMessageSink sinkOps = {onSetup, onInterrupted, onAudio, onForward};
+static const GeminiMessageSink sinkOps = {onSetup, onInterrupted, onAudio, onForward, onTurnComplete};
 
 static void testMessageRouting(void) {
 	Sink s = {0};
@@ -62,6 +63,10 @@ static void testMessageRouting(void) {
 	const char *mixed = "{\"serverContent\":{\"modelTurn\":{\"parts\":[{\"inlineData\":{\"data\":\"AQI=\"}}]},\"outputTranscription\":{\"text\":\"hi\"},\"turnComplete\":true}}";
 	assert(geminiHandleMessage(mixed, strlen(mixed), &sinkOps, &s) == 0);
 	assert(strstr(s.forwarded, "turnComplete") && strstr(s.forwarded, "hi") && !strstr(s.forwarded, "AQI"));
+	/* the router reports the end of a turn once, and JS still sees it */
+	assert(s.turns == 1);
+	const char *notDone = "{\"serverContent\":{\"turnComplete\":false}}";
+	assert(geminiHandleMessage(notDone, strlen(notDone), &sinkOps, &s) == 0 && s.turns == 1);
 
 	/* barge-in flushes playback */
 	const char *cut = "{\"serverContent\":{\"interrupted\":true}}";

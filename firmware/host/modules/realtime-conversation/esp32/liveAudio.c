@@ -93,6 +93,13 @@ extern int stackchanInstallOpusPolicy(void);
 /* Direct (WebSocket) sources deliver 100-300 ms chunks with gaps between them;
  * releasing after 60 ms played each chunk alone and stuttered. */
 #define DIRECT_PREFILL_STALL_MS 300
+/* Direct sources start a turn on a cold TCP connection (slow start), so the first answer of a
+ * session needs more head start. After a normal turn the prefill relaxes to the base value; a
+ * stall in the middle of an answer grows it, because a longer prefill rides out longer gaps. */
+#define DIRECT_PREFILL_FIRST_MS 1000
+#define DIRECT_PREFILL_BASE_MS 500
+#define DIRECT_PREFILL_STEP_MS 300
+#define DIRECT_PREFILL_MAX_MS 2000
 #define PREFILL_BYTES (PREFILL_MS * 96)
 #define PLAYBACK_BYTES (1000 * 96)
 /* Gemini sends a whole answer faster than real time. The WebSocket task writes
@@ -115,6 +122,8 @@ struct LiveAudio {
 	atomic_uint micLevel, cleanLevel, referenceLevel;
 	atomic_uint outputIdleMs, silenceMs, maxSilenceMs;
 	atomic_uint audibleMs;
+	atomic_uint prefillMs;
+	atomic_bool turnComplete;
 	atomic_int error;
 	bool taskStarted, txEnabled, rxEnabled, direct;
 	uint32_t pts;
@@ -215,16 +224,26 @@ static void audioTask(void *ctx)
 	size_t lastQueued = 0;
 	unsigned stall = 0;
 	int16_t lastOut = 0;
+	if (a->direct) atomic_store(&a->prefillMs, DIRECT_PREFILL_FIRST_MS);
 	while (!atomic_load(&a->stopping)) {
 		if (buffering) {
 			size_t queued = xStreamBufferBytesAvailable(a->output);
 			stall = (queued && queued == lastQueued) ? stall + 10 : 0;
 			lastQueued = queued;
-			if (queued >= PREFILL_BYTES || stall >= (a->direct ? DIRECT_PREFILL_STALL_MS : PREFILL_STALL_MS)) { buffering = false; resumed = true; }
+			size_t prefillBytes = a->direct ? (size_t)atomic_load(&a->prefillMs) * 96 : PREFILL_BYTES;
+			if (queued >= prefillBytes || stall >= (a->direct ? DIRECT_PREFILL_STALL_MS : PREFILL_STALL_MS)) { buffering = false; resumed = true; }
 		}
 		/* Non-blocking dequeue: the clock must keep running between utterances. */
 		size_t got = buffering ? 0 : xStreamBufferReceive(a->output, tx, BLOCK * 2, 0);
-		if (!buffering && got < BLOCK * 2) { buffering = true; lastQueued = 0; stall = 0; }
+		if (!buffering && got < BLOCK * 2) {
+			buffering = true; lastQueued = 0; stall = 0;
+			if (a->direct) {
+				unsigned ms = atomic_load(&a->prefillMs);
+				if (atomic_load(&a->turnComplete)) ms = DIRECT_PREFILL_BASE_MS;
+				else if (ms < DIRECT_PREFILL_MAX_MS) ms = ms + DIRECT_PREFILL_STEP_MS > DIRECT_PREFILL_MAX_MS ? DIRECT_PREFILL_MAX_MS : ms + DIRECT_PREFILL_STEP_MS;
+				atomic_store(&a->prefillMs, ms);
+			}
+		}
 		if (got < BLOCK * 2 && idle < 500) {
 			if (!gapActive) atomic_fetch_add(&a->underruns, 1);
 			gapActive = true; gap += 10;
@@ -444,11 +463,13 @@ size_t liveAudioReadCapture(LiveAudio *a, int16_t *pcm, size_t count, uint32_t t
 }
 int liveAudioWritePlayback(LiveAudio *a, const int16_t *pcm, size_t count)
 {
+	atomic_store(&a->turnComplete, false);
 	size_t offset = 0, bytes = count * 2;
 	while (offset < bytes && !atomic_load(&a->stopping))
 		offset += xStreamBufferSend(a->output, (const uint8_t *)pcm + offset, bytes - offset, pdMS_TO_TICKS(50));
 	return offset == bytes ? 0 : -1;
 }
+void liveAudioTurnComplete(LiveAudio *a) { if (a) atomic_store(&a->turnComplete, true); }
 void liveAudioFlushPlayback(LiveAudio *a)
 {
 	/* The audio task only reads with a zero timeout, so a reset cannot race a blocked reader. */
@@ -462,6 +483,7 @@ void liveAudioStats(LiveAudio *a, LiveAudioStats *s)
 	*s = (LiveAudioStats){atomic_load(&a->captured), atomic_load(&a->rendered), atomic_load(&a->underruns),
 		atomic_load(&a->overruns), atomic_load(&a->micLevel), atomic_load(&a->cleanLevel), atomic_load(&a->referenceLevel), atomic_load(&a->outputIdleMs), atomic_load(&a->silenceMs), atomic_load(&a->maxSilenceMs), atomic_load(&a->sourceSamples), atomic_load(&a->requestedRate), atomic_load(&a->requestedChannels), atomic_load(&a->sourceFrameBytes)};
 	s->audibleMs = atomic_load(&a->audibleMs);
+	s->prefillMs = atomic_load(&a->prefillMs);
 }
 
 void xs_io_audio_levels(xsMachine *the) {

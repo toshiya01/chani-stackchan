@@ -14,6 +14,7 @@ typedef struct {
 	unsigned outputIdleMs, silenceMs, maxSilenceMs, sourceSamples;
 	unsigned requestedRate, requestedChannels, sourceFrameBytes;
 	unsigned audibleMs;
+	unsigned prefillMs; /* direct mode: current playback prefill */
 } LiveAudioStats;
 
 /* provider == NULL opens direct mode (no esp_capture/av_render) for non-WebRTC
@@ -26,6 +27,9 @@ size_t liveAudioReadCapture(LiveAudio *audio, int16_t *pcm, size_t count, uint32
 int liveAudioWritePlayback(LiveAudio *audio, const int16_t *pcm, size_t count);
 /* Drop queued playback (server barge-in). */
 void liveAudioFlushPlayback(LiveAudio *audio);
+/* Direct mode: the server finished its answer. A later starvation is the normal end of
+ * playback, not a stall, so it does not grow the prefill. Cleared by the next write. */
+void liveAudioTurnComplete(LiveAudio *audio);
 void liveAudioStop(LiveAudio *audio);
 void liveAudioClose(LiveAudio *audio);
 void liveAudioMute(LiveAudio *audio, bool mute);

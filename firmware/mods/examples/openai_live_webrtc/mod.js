@@ -83,7 +83,7 @@ export function onContextCreated(robot, options) {
           const s = session.active?.conversation?.stats
           if (s)
             trace(
-              `[diag] ur=${s.underruns} or=${s.overruns} sil=${s.silenceMs} maxSil=${s.maxSilenceMs} aud=${s.audibleMs} ref=${s.referenceLevel} mic=${s.micLevel} heap=${s.freeInternalHeap} rssi=${Net.get('RSSI')} mc=${s.micChunks ?? '-'} md=${s.micDrops ?? '-'} ps=${power.getWiFiPowerSaveMode?.() ?? '-'} am=${s.audioMessages ?? '-'} rx=${s.rxSamples ?? '-'} rb=${s.rxBytes ?? '-'} rf=${s.rxFrames ?? '-'} hmax=${s.handleMaxUs ?? '-'} gmax=${s.midFrameGapMaxMs ?? '-'}\n`,
+              `[diag] ur=${s.underruns} or=${s.overruns} sil=${s.silenceMs} maxSil=${s.maxSilenceMs} aud=${s.audibleMs} ref=${s.referenceLevel} mic=${s.micLevel} heap=${s.freeInternalHeap} rssi=${Net.get('RSSI')} mc=${s.micChunks ?? '-'} md=${s.micDrops ?? '-'} ps=${power.getWiFiPowerSaveMode?.() ?? '-'} am=${s.audioMessages ?? '-'} rx=${s.rxSamples ?? '-'} pf=${s.prefillMs ?? '-'} rb=${s.rxBytes ?? '-'} rf=${s.rxFrames ?? '-'} hmax=${s.handleMaxUs ?? '-'} gmax=${s.midFrameGapMaxMs ?? '-'}\n`,
             )
         }, 2000)
       } else if (state !== 'connected' && globalThis.__diagTimer !== undefined) {

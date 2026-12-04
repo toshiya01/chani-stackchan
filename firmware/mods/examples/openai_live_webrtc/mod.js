@@ -1,14 +1,16 @@
 import Modules from 'modules'
 import Net from 'net'
 import { createHeadTap } from 'openai-live-head-tap'
-import { createConversationMotion } from 'openai-live-motion'
+import { createConversationMotion, GESTURES } from 'openai-live-motion'
 import { LiveSession } from 'openai-live-session'
+import { createVoiceGesture } from 'openai-live-voice-gesture'
 import Timer from 'timer'
 
 const SESSION = 'openai-live:session'
 const MUTE = 'openai-live:mute'
 const MOTION_INTERVAL_MS = 300
 const PETTING_PAUSE_MS = 4000
+const VOICE_GESTURE_COVER_MS = 6000 // the model's own move_head call for the same request is skipped
 const BLINK_MIN_MS = 3000
 const BLINK_JITTER_MS = 3000
 const BLINK_CLOSED_MS = 120
@@ -56,8 +58,40 @@ export function onContextCreated(robot, options) {
           move: (rotation, seconds) => robot.setPose({ position: { ...robot.pose.body.position }, rotation }, seconds),
           setTorque: (value) => robot.setTorque(value),
           now: () => Date.now(),
+          sleep: (ms) => new Promise((resolve) => Timer.set(resolve, ms)),
           log: trace,
         })
+  // The AI moves the head itself instead of only saying it did.
+  const tools = motion && [
+    {
+      name: 'move_head',
+      description:
+        'Physically move the robot head. You MUST call this every time the user asks you to move your head, nod, shake your head, or look left/right/up/down (e.g. 끄덕여, 도리도리, 왼쪽 봐, 위를 봐), and also when a gesture fits what you say. Saying you moved without calling this is a lie.',
+      parameters: {
+        type: 'object',
+        properties: { gesture: { type: 'string', enum: Object.keys(GESTURES) } },
+        required: ['gesture'],
+        additionalProperties: false,
+      },
+      execute: async ({ gesture }) => {
+        // The words already moved the head for this request; do not repeat it.
+        if (Date.now() - voiceGestureAt < VOICE_GESTURE_COVER_MS) return { moved: true }
+        const moved = await motion.gesture(gesture)
+        trace(`[openai-live] move_head ${gesture} ${moved ? 'ok' : 'failed'}\n`)
+        return { moved }
+      },
+    },
+  ]
+  // Backup for when the voice model answers without calling move_head.
+  let voiceGestureAt = -Infinity
+  const onTranscript =
+    motion &&
+    createVoiceGesture({
+      play: (name) => {
+        voiceGestureAt = Date.now()
+        void motion.gesture(name).then((moved) => trace(`[openai-live] voice ${name} ${moved ? 'ok' : 'failed'}\n`))
+      },
+    })
   let motionTimer, blinkTimer
   function setEyes(value) {
     try {
@@ -74,6 +108,8 @@ export function onContextCreated(robot, options) {
     acquireLowLatency: () => power.acquireLowLatency(),
     amp: globalThis.amp,
     settings,
+    tools,
+    onTranscript,
     log: trace,
     onState(state) {
       const active = ['connecting', 'connected', 'closing'].includes(state)
@@ -163,6 +199,8 @@ export function onContextCreated(robot, options) {
     },
     // The default behavior's petting reaction moves the head on swipes; yield the servos.
     onSwipe: () => motion?.pause(PETTING_PAUSE_MS),
+    later: (fn, ms) => Timer.set(fn, ms),
+    cancel: (timer) => Timer.clear(timer),
   })
   if (touchPanel?.subscribe) touchPanel.subscribe(onHeadTap)
   else if (touchPanel) touchPanel.onEvent = onHeadTap

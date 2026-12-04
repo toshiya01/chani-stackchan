@@ -1,24 +1,38 @@
 // Head motion while an OpenAI Live session is connected: nod while the robot
 // speaks, turn and raise the head while the user speaks, rest otherwise.
-// Rotation is radians; pitch 0 is level and negative looks up (the servo
-// driver clamps to the mechanical limits).
+// Rotation is radians; negative pitch looks up. The servo driver clamps pitch to
+// 5-85 degrees up (p -0.087 to -1.48), so the head cannot go below level: the
+// conversation base pose sits ~14 degrees up to leave room for downward nods.
 
 export const FORWARD = Object.freeze({ y: 0, p: 0, r: 0 })
-export const BASE = Object.freeze({ y: 0, p: -0.1, r: 0 })
-export const LISTEN = Object.freeze({ y: 0.12, p: -0.18, r: 0 })
+export const BASE = Object.freeze({ y: 0, p: -0.25, r: 0 })
+export const LISTEN = Object.freeze({ y: 0.3, p: -0.45, r: 0 })
+
+// Gestures the AI can ask for (move_head tool). Each step takes GESTURE_STEP_SEC;
+// repeated poses hold the look. look_down only has ~9 degrees above the floor.
+const pose = (y, p) => Object.freeze({ y, p, r: 0 })
+export const GESTURES = Object.freeze({
+  nod: [pose(0, -0.09), pose(0, -0.6), pose(0, -0.09), pose(0, -0.6)],
+  shake: [pose(0.6, -0.25), pose(-0.6, -0.25), pose(0.6, -0.25), pose(-0.6, -0.25)],
+  look_left: [pose(0.9, -0.25), pose(0.9, -0.25), pose(0.9, -0.25)],
+  look_right: [pose(-0.9, -0.25), pose(-0.9, -0.25), pose(-0.9, -0.25)],
+  look_up: [pose(0, -0.8), pose(0, -0.8), pose(0, -0.8)],
+  look_down: [pose(0, -0.09), pose(0, -0.09), pose(0, -0.09)],
+})
 
 const SPEAK_LEVEL = 150 // playback referenceLevel that counts as audible speech
 const SPEAK_TAIL_MS = 300 // outputIdleMs below this still counts as speaking
 const LISTEN_IDLE_MS = 500 // speaker must be quiet this long (mic sees echo before)
 const LISTEN_LEVEL = 400 // raw mic level of a nearby voice; room noise is ~20-150
 const LISTEN_HOLD_MS = 800 // keep listening through gaps between syllables
-const NOD_MIN = 0.03
-const NOD_RANGE = 0.04
+const NOD_MIN = 0.08
+const NOD_RANGE = 0.08 // deepest nod BASE.p + 0.16 = -0.09, just above the 5 degree floor
 const NOD_FULL_LEVEL = 2000
-const SWAY = 0.05
+const SWAY = 0.18
 const SWAY_PERIOD_MS = 1500
 const MIN_STEP = 0.01
 const STEP_SEC = 0.3
+const GESTURE_STEP_SEC = 0.4
 const RETRY_MS = 1000 // the servo bus misses 120 ms replies while WebRTC is busy
 const MAX_FAILURES = 5
 
@@ -28,7 +42,8 @@ export function classify({ referenceLevel = 0, outputIdleMs = 10000, micLevel = 
   return 'idle'
 }
 
-export function createConversationMotion({ move, setTorque, now, log = () => {} }) {
+// move() resolves when the command is sent, not when the servo arrives; sleep(ms) waits.
+export function createConversationMotion({ move, setTorque, now, sleep, log = () => {} }) {
   let last
   let nodDown = false
   let listenedAt = -Infinity
@@ -37,6 +52,7 @@ export function createConversationMotion({ move, setTorque, now, log = () => {} 
   let busy = false
   let failed = false
   let failures = 0
+  let gesturing = false
 
   function target(levels, t) {
     let mode = classify(levels)
@@ -80,10 +96,35 @@ export function createConversationMotion({ move, setTorque, now, log = () => {} 
   return {
     async tick(levels) {
       const t = now()
-      if (failed || busy || t < pausedUntil) return
+      if (failed || busy || gesturing || t < pausedUntil) return
       const next = target(levels, t)
       if (last && Math.abs(next.y - last.y) < MIN_STEP && Math.abs(next.p - last.p) < MIN_STEP) return
       await send(next, STEP_SEC)
+    },
+    // Plays a named gesture now; resolves false if it is unknown or the servos fail.
+    async gesture(name) {
+      const steps = Object.hasOwn(GESTURES, name) ? GESTURES[name] : undefined
+      if (!steps || failed || gesturing) return false
+      gesturing = true
+      try {
+        if (!torqueOn) {
+          await setTorque(true)
+          torqueOn = true
+        }
+        for (const step of [...steps, BASE]) {
+          // The bus drops an occasional 120 ms reply; one retry keeps the gesture whole.
+          await move(step, GESTURE_STEP_SEC).catch(() => move(step, GESTURE_STEP_SEC))
+          await sleep(GESTURE_STEP_SEC * 1000)
+        }
+        last = BASE
+        return true
+      } catch (error) {
+        torqueOn = false
+        log(`[openai-live] gesture ${name} failed: ${error?.message ?? error}\n`)
+        return false
+      } finally {
+        gesturing = false
+      }
     },
     // Another behavior (petting) owns the servos for a while; it may release torque.
     pause(ms) {

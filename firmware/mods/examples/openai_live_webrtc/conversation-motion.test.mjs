@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { BASE, classify, createConversationMotion, LISTEN } from './conversation-motion.js'
+import { BASE, classify, createConversationMotion, GESTURES, LISTEN } from './conversation-motion.js'
 
 function fixture() {
   let clock = 0
   const moves = [],
     torque = []
   const motion = createConversationMotion({
-    move: async (rotation, seconds) => moves.push({ ...rotation, seconds }),
+    move: async (rotation, seconds) => moves.push({ ...rotation, seconds, at: clock }),
     setTorque: async (value) => torque.push(value),
     now: () => clock,
+    sleep: async (ms) => {
+      clock += ms
+    },
   })
   return {
     motion,
@@ -33,7 +36,7 @@ test('classify separates robot speech, user speech and silence', () => {
   assert.equal(classify(quiet), 'idle')
 })
 
-test('speaking nods up and down and sways within small angles', async () => {
+test('speaking nods up and down and sways visibly but within limits', async () => {
   const f = fixture()
   for (let i = 0; i < 6; i++) {
     await f.motion.tick(speaking)
@@ -42,8 +45,11 @@ test('speaking nods up and down and sways within small angles', async () => {
   assert.equal(f.torque[0], true)
   const pitches = f.moves.map((m) => m.p)
   assert.ok(new Set(pitches.map((p) => p.toFixed(3))).size >= 2, 'pitch alternates')
+  // the user found 0.03-0.07 rad nods too small to notice
+  const depth = Math.max(...pitches) - Math.min(...pitches)
+  assert.ok(depth >= 0.1, `nod depth ${depth}`)
   for (const m of f.moves) {
-    assert.ok(Math.abs(m.p - BASE.p) <= 0.08 && Math.abs(m.y) <= 0.06, JSON.stringify(m))
+    assert.ok(Math.abs(m.p - BASE.p) <= 0.2 && Math.abs(m.y) <= 0.2, JSON.stringify(m))
   }
 })
 
@@ -111,4 +117,121 @@ test('a servo timeout backs off and retries; five in a row disable motion', asyn
   clock += 1000
   await motion.tick(speaking)
   assert.equal(calls, before, 'disabled after five consecutive failures')
+})
+
+test('a gesture plays every step in order, then returns to the base pose', async () => {
+  const f = fixture()
+  assert.equal(await f.motion.gesture('shake'), true)
+  const steps = GESTURES.shake.map(({ y, p }) => ({ y, p }))
+  assert.deepEqual(
+    f.moves.map(({ y, p }) => ({ y, p })),
+    [...steps, { y: BASE.y, p: BASE.p }],
+  )
+  assert.ok(Math.max(...f.moves.map((m) => Math.abs(m.y))) >= 0.3, 'shake is a clear turn')
+})
+
+test('conversation ticks do not move the head while a gesture plays', async () => {
+  let release
+  const moves = []
+  const motion = createConversationMotion({
+    move: (rotation) => {
+      moves.push(rotation)
+      return moves.length === 1 ? new Promise((r) => (release = r)) : Promise.resolve()
+    },
+    setTorque: async () => {},
+    now: () => 0,
+    sleep: async () => {},
+  })
+  const playing = motion.gesture('nod')
+  await Promise.resolve()
+  await motion.tick(speaking)
+  assert.equal(moves.length, 1)
+  release()
+  assert.equal(await playing, true)
+  assert.equal(moves.length, GESTURES.nod.length + 1)
+})
+
+test('an unknown gesture or a failed servo reports false', async () => {
+  const f = fixture()
+  assert.equal(await f.motion.gesture('dance'), false)
+  const broken = createConversationMotion({
+    move: async () => {
+      throw new Error('timeout')
+    },
+    setTorque: async () => {},
+    now: () => 0,
+    sleep: async () => {},
+  })
+  assert.equal(await broken.gesture('nod'), false)
+})
+
+// m5stackchan-servo.ts clamps pitch to 5-85 degrees (pitch angle = -p); anything
+// below 5 degrees is silently cut off, which made every downward nod invisible.
+const PITCH_MIN_DEG = 5
+const PITCH_MAX_DEG = 85
+const pitchDeg = (p) => (-p * 180) / Math.PI
+function assertReachable(pose, label) {
+  const deg = pitchDeg(pose.p)
+  assert.ok(deg >= PITCH_MIN_DEG && deg <= PITCH_MAX_DEG, `${label} pitch ${deg.toFixed(1)} deg is clamped`)
+}
+
+test('every pose stays inside the servo pitch range, so nothing is clamped away', async () => {
+  assertReachable(BASE, 'BASE')
+  assertReachable(LISTEN, 'LISTEN')
+  for (const [name, steps] of Object.entries(GESTURES))
+    steps.forEach((s, i) => {
+      assertReachable(s, `${name}[${i}]`)
+    })
+  const f = fixture()
+  for (let i = 0; i < 10; i++) {
+    await f.motion.tick({ ...speaking, referenceLevel: 5000 })
+    f.advance(300)
+  }
+  f.moves.forEach((m, i) => {
+    assertReachable(m, `speaking[${i}]`)
+  })
+})
+
+test('gestures are big enough to see (at least 15 degrees of travel)', () => {
+  // look_down is bounded by the 5 degree floor; it goes all the way down instead
+  assert.ok(Math.abs(pitchDeg(GESTURES.look_down[0].p) - PITCH_MIN_DEG) < 1)
+  for (const [name, steps] of Object.entries(GESTURES)) {
+    if (name === 'look_down') continue
+    const all = [...steps, BASE]
+    const travel = Math.max(
+      Math.max(...all.map((s) => s.y)) - Math.min(...all.map((s) => s.y)),
+      Math.max(...all.map((s) => s.p)) - Math.min(...all.map((s) => s.p)),
+    )
+    assert.ok((travel * 180) / Math.PI >= 15, `${name} travels ${((travel * 180) / Math.PI).toFixed(1)} deg`)
+  }
+})
+
+// robot.setPose resolves once the command is sent, not when the servo arrives, so a
+// gesture must wait out each step or the next command overwrites it mid-turn.
+test('each gesture step is given time to finish before the next one is sent', async () => {
+  const f = fixture()
+  await f.motion.gesture('look_left')
+  const times = f.moves.map((m) => m.at)
+  for (let i = 1; i < times.length; i++) {
+    const gap = times[i] - times[i - 1]
+    assert.ok(gap >= f.moves[i - 1].seconds * 1000, `step ${i} sent after ${gap} ms`)
+  }
+  // the look is held long enough to notice before returning
+  const held = times[times.length - 1] - times[0]
+  assert.ok(held >= 1200, `held ${held} ms`)
+})
+
+// Seen on the device: one 120 ms servo timeout aborted a whole nod.
+test('a single servo timeout inside a gesture is retried, not fatal', async () => {
+  let calls = 0
+  const motion = createConversationMotion({
+    move: async () => {
+      if (++calls === 2) throw new Error('scservo command timed out after 120ms')
+    },
+    setTorque: async () => {},
+    now: () => 0,
+    sleep: async () => {},
+  })
+  assert.equal(await motion.gesture('nod'), true)
+  assert.equal(calls, GESTURES.nod.length + 2)
 })

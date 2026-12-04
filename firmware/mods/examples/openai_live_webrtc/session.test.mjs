@@ -239,3 +239,26 @@ test('provider gemini without a Gemini key is a configuration failure', async ()
   assert.equal(await f.session.start(), false)
   assert.equal(f.instances.length, 0)
 })
+
+test('OpenAI sessions get the MOD tools; Gemini sessions do not', async () => {
+  const tools = [{ name: 'move_head', parameters: { type: 'object' }, execute: async () => 'ok' }]
+  const openai = fixture({ tools })
+  assert.equal(await openai.session.start(), true)
+  assert.equal(openai.instances[0].options.tools, tools)
+  assert.equal(openai.instances[0].options.delegation.type, 'responses')
+
+  const gemini = fixture({ tools, settings: { provider: 'gemini', geminiApiKey: 'AIza-unit-test' } })
+  assert.equal(await gemini.session.start(), true)
+  assert.equal(gemini.instances[0].options.tools, undefined)
+})
+
+test('OpenAI sessions forward transcripts to the MOD; Gemini sessions do not', async () => {
+  const onTranscript = () => {}
+  const openai = fixture({ onTranscript })
+  assert.equal(await openai.session.start(), true)
+  assert.equal(openai.instances[0].options.onTranscript, onTranscript)
+
+  const gemini = fixture({ onTranscript, settings: { provider: 'gemini', geminiApiKey: 'AIza-unit-test' } })
+  assert.equal(await gemini.session.start(), true)
+  assert.equal(gemini.instances[0].options.onTranscript, undefined)
+})

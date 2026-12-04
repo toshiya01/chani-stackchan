@@ -1,8 +1,30 @@
 // Conversation owns the protocol, native media and HTTP worker. This adapter
 // only coordinates the host's audio/radio ownership and explicit user actions.
 export class LiveSession {
-  constructor({ Conversation, audio, networkReady, acquireLowLatency, amp, settings, onState, log }) {
-    Object.assign(this, { Conversation, audio, networkReady, acquireLowLatency, amp, settings, onState, log })
+  constructor({
+    Conversation,
+    audio,
+    networkReady,
+    acquireLowLatency,
+    amp,
+    settings,
+    onState,
+    log,
+    tools,
+    onTranscript,
+  }) {
+    Object.assign(this, {
+      Conversation,
+      audio,
+      networkReady,
+      acquireLowLatency,
+      amp,
+      settings,
+      onState,
+      log,
+      tools,
+      onTranscript,
+    })
   }
 
   start() {
@@ -48,6 +70,9 @@ export class LiveSession {
               type: 'responses',
               responses: { model: this.settings.backendModel ?? 'gpt-6-luna' },
             },
+            // Tools need Responses delegation, so only the OpenAI path gets them (and transcripts).
+            tools: this.tools,
+            onTranscript: this.onTranscript,
           }
       const conversation = new this.Conversation({
         ...provider,

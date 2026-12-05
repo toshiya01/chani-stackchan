@@ -2,20 +2,20 @@
 // speaks, turn and raise the head while the user speaks, rest otherwise.
 // Rotation is radians; negative pitch looks up. The servo driver clamps pitch to
 // 5-85 degrees up (p -0.087 to -1.48), so the head cannot go below level: the
-// conversation base pose sits ~14 degrees up to leave room for downward nods.
+// conversation base pose sits ~10 degrees up and speaking nods lift above it.
 
 export const FORWARD = Object.freeze({ y: 0, p: 0, r: 0 })
-export const BASE = Object.freeze({ y: 0, p: -0.25, r: 0 })
+export const BASE = Object.freeze({ y: 0, p: -0.17, r: 0 })
 export const LISTEN = Object.freeze({ y: 0.3, p: -0.45, r: 0 })
 
 // Gestures the AI can ask for (move_head tool). Each step takes GESTURE_STEP_SEC;
-// repeated poses hold the look. look_down only has ~9 degrees above the floor.
+// repeated poses hold the look. look_down only has ~5 degrees above the floor.
 const pose = (y, p) => Object.freeze({ y, p, r: 0 })
 export const GESTURES = Object.freeze({
   nod: [pose(0, -0.09), pose(0, -0.6), pose(0, -0.09), pose(0, -0.6)],
-  shake: [pose(0.6, -0.25), pose(-0.6, -0.25), pose(0.6, -0.25), pose(-0.6, -0.25)],
-  look_left: [pose(0.9, -0.25), pose(0.9, -0.25), pose(0.9, -0.25)],
-  look_right: [pose(-0.9, -0.25), pose(-0.9, -0.25), pose(-0.9, -0.25)],
+  shake: [pose(0.6, -0.17), pose(-0.6, -0.17), pose(0.6, -0.17), pose(-0.6, -0.17)],
+  look_left: [pose(0.9, -0.17), pose(0.9, -0.17), pose(0.9, -0.17)],
+  look_right: [pose(-0.9, -0.17), pose(-0.9, -0.17), pose(-0.9, -0.17)],
   look_up: [pose(0, -0.8), pose(0, -0.8), pose(0, -0.8)],
   look_down: [pose(0, -0.09), pose(0, -0.09), pose(0, -0.09)],
 })
@@ -25,8 +25,8 @@ const SPEAK_TAIL_MS = 300 // outputIdleMs below this still counts as speaking
 const LISTEN_IDLE_MS = 500 // speaker must be quiet this long (mic sees echo before)
 const LISTEN_LEVEL = 400 // raw mic level of a nearby voice; room noise is ~20-150
 const LISTEN_HOLD_MS = 800 // keep listening through gaps between syllables
-const NOD_MIN = 0.08
-const NOD_RANGE = 0.08 // deepest nod BASE.p + 0.16 = -0.09, just above the 5 degree floor
+const NOD_MIN = 0.1
+const NOD_RANGE = 0.08 // nods lift up to BASE.p - 0.18; the floor is only 5 degrees below BASE
 const NOD_FULL_LEVEL = 2000
 const SWAY = 0.18
 const SWAY_PERIOD_MS = 1500
@@ -45,7 +45,7 @@ export function classify({ referenceLevel = 0, outputIdleMs = 10000, micLevel = 
 // move() resolves when the command is sent, not when the servo arrives; sleep(ms) waits.
 export function createConversationMotion({ move, setTorque, now, sleep, log = () => {} }) {
   let last
-  let nodDown = false
+  let nodUp = false
   let listenedAt = -Infinity
   let pausedUntil = -Infinity
   let torqueOn = false
@@ -60,11 +60,11 @@ export function createConversationMotion({ move, setTorque, now, sleep, log = ()
     else if (mode === 'idle' && t - listenedAt < LISTEN_HOLD_MS) mode = 'listening'
     if (mode === 'listening') return LISTEN
     if (mode === 'idle') return BASE
-    nodDown = !nodDown
+    nodUp = !nodUp
     const depth = NOD_MIN + NOD_RANGE * Math.min(1, (levels.referenceLevel ?? 0) / NOD_FULL_LEVEL)
     return {
       y: BASE.y + SWAY * Math.sin(t / SWAY_PERIOD_MS),
-      p: BASE.p + (nodDown ? depth : 0),
+      p: BASE.p - (nodUp ? depth : 0),
       r: 0,
     }
   }

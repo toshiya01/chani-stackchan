@@ -26,11 +26,12 @@ export function timeNote(date) {
   )
 }
 
-// Settings whose instructions get the time line appended each time they are read (at session start).
-export function withTime(settings, now = () => new Date()) {
+// Settings whose instructions get the time line (and any extra note, e.g. weather)
+// appended each time they are read (at session start).
+export function withTime(settings, now = () => new Date(), extra = () => '') {
   return Object.create(settings, {
     instructions: {
-      get: () => `${settings.instructions ?? ''}${timeNote(now())}`,
+      get: () => `${settings.instructions ?? ''}${timeNote(now())}${extra()}`,
     },
   })
 }

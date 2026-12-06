@@ -14,7 +14,9 @@ import { createConversationMotion, GESTURES } from 'openai-live-motion'
 import { LiveSession } from 'openai-live-session'
 import { withTime } from 'openai-live-time-note'
 import { createVoiceGesture } from 'openai-live-voice-gesture'
+import { createWeather } from 'openai-live-weather'
 import { Content } from 'piu/MC'
+import TextDecoder from 'text/decoder'
 import Timer from 'timer'
 
 const SESSION = 'openai-live:session'
@@ -28,6 +30,73 @@ const BLINK_JITTER_MS = 3000
 const BLINK_CLOSED_MS = 120
 const HEAD_LED = 'head'
 let session
+
+const WEATHER_FIRST_MS = 15000
+const WEATHER_EVERY_MS = 30 * 60 * 1000
+const FETCH_TIMEOUT_MS = 15000
+
+// One small HTTPS GET with the host's ECMA-419 client; resolves the parsed JSON body.
+function fetchJson(host, path) {
+  return new Promise((resolve, reject) => {
+    const provider = globalThis.device?.network?.https?.client
+    if (!provider) {
+      reject(new Error('no https client'))
+      return
+    }
+    const chunks = []
+    let client
+    let settled = false
+    const finish = (error, value) => {
+      if (settled) return
+      settled = true
+      Timer.clear(timer)
+      try {
+        client?.close()
+      } catch {
+        // Already closed.
+      }
+      if (error) reject(error)
+      else resolve(value)
+    }
+    const timer = Timer.set(() => finish(new Error('timeout')), FETCH_TIMEOUT_MS)
+    try {
+      client = new provider.io({
+        ...provider,
+        host,
+        port: 443,
+        onError: (error) => finish(error ?? new Error('connection failed')),
+      })
+      client.request({
+        path,
+        headers: new Map([
+          ['accept-encoding', 'identity'],
+          ['connection', 'close'],
+        ]),
+        onHeaders(status) {
+          if (status !== 200) finish(new Error(`HTTP ${status}`))
+        },
+        onReadable(count) {
+          chunks.push(this.read(count))
+        },
+        onDone(error) {
+          if (error) {
+            finish(error)
+            return
+          }
+          try {
+            const decoder = new TextDecoder()
+            const text = chunks.map((chunk) => decoder.decode(chunk, { stream: true })).join('') + decoder.decode()
+            finish(undefined, JSON.parse(text))
+          } catch (parseError) {
+            finish(parseError)
+          }
+        },
+      })
+    } catch (error) {
+      finish(error)
+    }
+  })
+}
 
 export function onContextCreated(robot, options) {
   // A MOD's onContextCreated replaces the host default; run it first so petting,
@@ -363,6 +432,18 @@ export function onContextCreated(robot, options) {
       quiet: () => Date.now() - headMovedAt < 3500,
     })
   }
+  // Busan weather, fetched only while no session runs (TLS memory); openaiLive.weather:false turns it off.
+  const weather =
+    settings.weather === false ? undefined : createWeather({ fetchJson, now: () => Date.now(), log: trace })
+  if (weather) {
+    const refreshWeather = () => {
+      if (!session?.active) void weather.refresh()
+    }
+    Timer.set(() => {
+      refreshWeather()
+      Timer.repeat(refreshWeather, WEATHER_EVERY_MS)
+    }, WEATHER_FIRST_MS)
+  }
   session = new LiveSession({
     Conversation,
     audio: robot.audio,
@@ -370,7 +451,7 @@ export function onContextCreated(robot, options) {
     acquireLowLatency: () => power.acquireLowLatency(),
     amp: globalThis.amp,
     // The current local time goes into the instructions at each session start.
-    settings: withTime(settings),
+    settings: withTime(settings, undefined, () => weather?.note() ?? ''),
     tools,
     onTranscript,
     log: trace,

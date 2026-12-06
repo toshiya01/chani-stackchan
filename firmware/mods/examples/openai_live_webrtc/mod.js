@@ -31,6 +31,13 @@ export function onContextCreated(robot, options) {
   } catch (error) {
     trace(`[openai-live] default behavior failed: ${error?.message ?? error}\n`)
   }
+  // Face idle motion (breathing, gaze drift, auto blink) stays off: standby holds the base face,
+  // and during a session its 30 fps redraw starved live audio on the shared PSRAM bus.
+  try {
+    robot.ui.setFaceMotionEnabled?.(false)
+  } catch {
+    // Optional face controls must not stop the conversation from starting.
+  }
   // AW88298 boots at 250/256; take the last hardware step before software gain
   if (globalThis.amp) globalThis.amp.volume = 256
   const conversationModule = config.provider === 'gemini' ? 'geminiLive' : 'realtimeConversation'
@@ -214,13 +221,6 @@ export function onContextCreated(robot, options) {
         if (mouthTimer !== undefined) Timer.clear(mouthTimer)
         mouthTimer = undefined
         updateMouth(0)
-      }
-      // Continuous face motion (30 fps redraw) starves the live audio task on the shared
-      // PSRAM bus: stats froze and speech broke up. Keep it off and blink cheaply instead.
-      try {
-        robot.ui.setFaceMotionEnabled?.(!active)
-      } catch {
-        // Optional face controls must not prevent session cleanup.
       }
       if (state === 'connected' && blinkTimer === undefined && robot.setEyeOpen) {
         const blink = () => {

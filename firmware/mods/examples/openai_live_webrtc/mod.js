@@ -4,6 +4,7 @@ import { Emotion } from 'face-state'
 import Modules from 'modules'
 import Net from 'net'
 import { createExpressionCues, createExpressions, EXPRESSIONS } from 'openai-live-expression'
+import { createHands, HAND_ANIMATIONS, HAND_CUES } from 'openai-live-hands'
 import { createHeadTap } from 'openai-live-head-tap'
 import { createLedRing } from 'openai-live-led-ring'
 import { createConversationMotion, GESTURES } from 'openai-live-motion'
@@ -122,6 +123,31 @@ export function onContextCreated(robot, options) {
       },
       now: () => Date.now(),
     })
+  // On-screen hands (clap, thinking, rock-paper-scissors); openaiLive.hands:false turns them off.
+  const hands =
+    settings.hands === false || !robot.ui?.setHandAnimation
+      ? undefined
+      : createHands({
+          play: (animation) => {
+            try {
+              robot.ui.setHandAnimation(animation)
+            } catch (error) {
+              // A rendering failure must not break the conversation.
+              trace(`[openai-live] hands ${animation} error: ${error?.message ?? error}\n`)
+            }
+          },
+          later: (fn, ms) => Timer.set(fn, ms),
+          cancel: (timer) => Timer.clear(timer),
+        })
+  const onHandCue =
+    hands &&
+    createExpressionCues({
+      show: (name) => {
+        if (hands.current() === undefined && hands.show(name)) trace(`[openai-live] hands ${name}\n`)
+      },
+      now: () => Date.now(),
+      cues: HAND_CUES,
+    })
   // The AI moves the head itself instead of only saying it did.
   const tools = [
     motion && {
@@ -158,6 +184,22 @@ export function onContextCreated(robot, options) {
         return { shown }
       },
     },
+    hands && {
+      name: 'show_hands',
+      description:
+        "Show Stack-chan's hands on screen for a few seconds: clap (cheering, congratulating), thinking (pondering), rock_paper_scissors (call it when you play 가위바위보, then say what you threw).",
+      parameters: {
+        type: 'object',
+        properties: { animation: { type: 'string', enum: Object.keys(HAND_ANIMATIONS) } },
+        required: ['animation'],
+        additionalProperties: false,
+      },
+      execute: async ({ animation }) => {
+        const shown = hands.show(animation)
+        trace(`[openai-live] show_hands ${animation} ${shown ? 'ok' : 'failed'}\n`)
+        return { shown }
+      },
+    },
   ].filter(Boolean)
   // Backup for when the voice model answers without calling move_head.
   let voiceGestureAt = -Infinity
@@ -172,6 +214,7 @@ export function onContextCreated(robot, options) {
   const onTranscript = (fragment) => {
     onVoiceGesture?.(fragment)
     onExpressionCue?.(fragment)
+    onHandCue?.(fragment)
   }
   let motionTimer, blinkTimer, ledTimer
   // Head ring color follows the expression, brightness follows the voice; openaiLive.ledRing:false turns it off.
@@ -247,6 +290,7 @@ export function onContextCreated(robot, options) {
         Timer.clear(blinkTimer)
         blinkTimer = undefined
         expressions?.clear()
+        hands?.hide()
         setEyes(1)
       }
       if (state === 'connected' && ledRing && ledTimer === undefined) {

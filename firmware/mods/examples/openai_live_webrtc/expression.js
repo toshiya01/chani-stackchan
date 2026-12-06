@@ -86,9 +86,9 @@ const CUES = [
 ]
 
 // The earliest cue in the text wins.
-function firstCue(text) {
+function firstCue(text, cues = CUES) {
   let best
-  for (const { name, pattern } of CUES) {
+  for (const { name, pattern } of cues) {
     const match = pattern.exec(text)
     if (match && (best === undefined || match.index < best.index)) best = { name, index: match.index }
   }
@@ -102,7 +102,8 @@ export function cueFor(text) {
 const CUE_GAP_MS = 1500 // closer cues are dropped so the face does not flicker
 
 // Feed it onTranscript fragments; each new cue in Stack-chan's answer shows once.
-export function createExpressionCues({ show, now }) {
+// Other features (hands) pass their own cue table.
+export function createExpressionCues({ show, now, cues = CUES }) {
   let heard = ''
   let consumed = 0
   let shownAt = -Infinity
@@ -114,7 +115,7 @@ export function createExpressionCues({ show, now }) {
     }
     if (role !== 'assistant' || typeof delta !== 'string') return
     heard += delta
-    const cue = firstCue(heard.slice(consumed))
+    const cue = firstCue(heard.slice(consumed), cues)
     if (!cue) {
       // Keep only a short tail so a cue split across deltas still matches.
       if (heard.length - consumed > 40) consumed = heard.length - 10

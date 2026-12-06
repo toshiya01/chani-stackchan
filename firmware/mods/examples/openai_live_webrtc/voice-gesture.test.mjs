@@ -20,6 +20,10 @@ test('ordinary sentences that mention a direction do not move the head', () => {
   assert.equal(gestureFor('왼쪽 다리가 아파'), undefined)
   assert.equal(gestureFor('위험한 거 아니야?'), undefined)
   assert.equal(gestureFor('오늘 날씨 어때'), undefined)
+  // Seen on the device: "가위바위보" read as 위 … 보 and lifted the head.
+  assert.equal(gestureFor('가위바위보 하자'), undefined)
+  assert.equal(gestureFor('가위 바위 보!'), undefined)
+  assert.equal(gestureFor('바위 보여 줘'), undefined)
 })
 
 function fixture() {

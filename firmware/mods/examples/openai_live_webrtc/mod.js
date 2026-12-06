@@ -1,5 +1,9 @@
+import { Emoticon } from 'effects/emoticon'
+import { MusicNotes } from 'effects/music-notes'
+import { Emotion } from 'face-state'
 import Modules from 'modules'
 import Net from 'net'
+import { createExpressionCues, createExpressions, EXPRESSIONS } from 'openai-live-expression'
 import { createHeadTap } from 'openai-live-head-tap'
 import { createConversationMotion, GESTURES } from 'openai-live-motion'
 import { LiveSession } from 'openai-live-session'
@@ -61,9 +65,57 @@ export function onContextCreated(robot, options) {
           sleep: (ms) => new Promise((resolve) => Timer.set(resolve, ms)),
           log: trace,
         })
+  // Expressions: the AI's set_expression tool plus cues in Stack-chan's own words.
+  const SCREEN_WIDTH = 320 // CoreS3 landscape
+  let expressionEffects = []
+  let expressionMouth = 0
+  function applyFace(face) {
+    try {
+      robot.setEmotion(Emotion[face.emotion])
+      // shortcut: this CoreS3 panel shows red and blue swapped (pink came out light blue),
+      // so swap them here; fix the display color order in the host instead if it gets one.
+      const [r, g, b] = face.color
+      robot.setColor('primary', b, g, r)
+      for (const effect of expressionEffects) robot.ui.removeEffect(effect)
+      expressionEffects =
+        face.effect === 'notes'
+          ? [new MusicNotes({})]
+          : face.effect === 'heart'
+            ? // The host draws one heart in the top-left corner; mirror it so the face stays symmetric.
+              [
+                new Emoticon({ key: 'heart', name: 'expression-left' }),
+                new Emoticon({ key: 'heart', name: 'expression-right', left: SCREEN_WIDTH - 12 - 40 }),
+              ]
+            : face.effect
+              ? [new Emoticon({ key: face.effect, name: 'expression' })]
+              : []
+      for (const effect of expressionEffects) robot.ui.addEffect(effect)
+      robot.setEyeOpen('left', face.eyes.left)
+      robot.setEyeOpen('right', face.eyes.right)
+      expressionMouth = face.mouth
+    } catch {
+      // A rendering failure must not break the conversation.
+    }
+  }
+  const expressions =
+    settings.expressions === false || !robot.setEmotion
+      ? undefined
+      : createExpressions({
+          apply: applyFace,
+          later: (fn, ms) => Timer.set(fn, ms),
+          cancel: (timer) => Timer.clear(timer),
+        })
+  const onExpressionCue =
+    expressions &&
+    createExpressionCues({
+      show: (name) => {
+        if (expressions.showCue(name)) trace(`[openai-live] face ${name}\n`)
+      },
+      now: () => Date.now(),
+    })
   // The AI moves the head itself instead of only saying it did.
-  const tools = motion && [
-    {
+  const tools = [
+    motion && {
       name: 'move_head',
       description:
         'Physically move the robot head. You MUST call this every time the user asks you to move your head, nod, shake your head, or look left/right/up/down (e.g. 끄덕여, 도리도리, 왼쪽 봐, 위를 봐), and also when a gesture fits what you say. Saying you moved without calling this is a lie.',
@@ -81,10 +133,26 @@ export function onContextCreated(robot, options) {
         return { moved }
       },
     },
-  ]
+    expressions && {
+      name: 'set_expression',
+      description:
+        "Change Stack-chan's face for a few seconds. Call it when your feeling changes: happy, angry, sad, sleepy, nervous (sweat), cold, squint (suspicious), surprised, wink (playful), shy (blushing), singing.",
+      parameters: {
+        type: 'object',
+        properties: { expression: { type: 'string', enum: Object.keys(EXPRESSIONS) } },
+        required: ['expression'],
+        additionalProperties: false,
+      },
+      execute: async ({ expression }) => {
+        const shown = expressions.show(expression)
+        trace(`[openai-live] set_expression ${expression} ${shown ? 'ok' : 'failed'}\n`)
+        return { shown }
+      },
+    },
+  ].filter(Boolean)
   // Backup for when the voice model answers without calling move_head.
   let voiceGestureAt = -Infinity
-  const onTranscript =
+  const onVoiceGesture =
     motion &&
     createVoiceGesture({
       play: (name) => {
@@ -92,6 +160,10 @@ export function onContextCreated(robot, options) {
         void motion.gesture(name).then((moved) => trace(`[openai-live] voice ${name} ${moved ? 'ok' : 'failed'}\n`))
       },
     })
+  const onTranscript = (fragment) => {
+    onVoiceGesture?.(fragment)
+    onExpressionCue?.(fragment)
+  }
   let motionTimer, blinkTimer
   function setEyes(value) {
     try {
@@ -136,7 +208,7 @@ export function onContextCreated(robot, options) {
       ) {
         mouthTimer = Timer.repeat(() => {
           const level = levels.levels().referenceLevel ?? 0
-          updateMouth(Math.min(10, Math.round(level / 200)) / 10)
+          updateMouth(Math.max(expressionMouth, Math.min(10, Math.round(level / 200)) / 10))
         }, 100)
       } else if (state !== 'connected') {
         if (mouthTimer !== undefined) Timer.clear(mouthTimer)
@@ -152,14 +224,19 @@ export function onContextCreated(robot, options) {
       }
       if (state === 'connected' && blinkTimer === undefined && robot.setEyeOpen) {
         const blink = () => {
-          setEyes(0)
-          Timer.set(() => setEyes(1), BLINK_CLOSED_MS)
+          if (!expressions?.holdsEyes()) {
+            setEyes(0)
+            Timer.set(() => {
+              if (!expressions?.holdsEyes()) setEyes(1)
+            }, BLINK_CLOSED_MS)
+          }
           blinkTimer = Timer.set(blink, BLINK_MIN_MS + Math.random() * BLINK_JITTER_MS)
         }
         blinkTimer = Timer.set(blink, BLINK_MIN_MS)
       } else if (state !== 'connected' && blinkTimer !== undefined) {
         Timer.clear(blinkTimer)
         blinkTimer = undefined
+        expressions?.clear()
         setEyes(1)
       }
       if (state === 'connected' && motion && motionTimer === undefined) {

@@ -8,6 +8,7 @@ import { createVoiceFace, FACES } from 'openai-live-face-switch'
 import { createFaceTouch, STATUS_BAR_HEIGHT } from 'openai-live-face-touch'
 import { createHands, HAND_ANIMATIONS, HAND_CUES } from 'openai-live-hands'
 import { createHeadTap } from 'openai-live-head-tap'
+import { createImuReaction, DIZZY_STEP_MS, DIZZY_STEPS } from 'openai-live-imu-reaction'
 import { createLedRing } from 'openai-live-led-ring'
 import { createConversationMotion, GESTURES } from 'openai-live-motion'
 import { LiveSession } from 'openai-live-session'
@@ -227,6 +228,7 @@ export function onContextCreated(robot, options) {
       execute: async ({ gesture }) => {
         // The words already moved the head for this request; do not repeat it.
         if (Date.now() - voiceGestureAt < VOICE_GESTURE_COVER_MS) return { moved: true }
+        headMovedAt = Date.now()
         const moved = await motion.gesture(gesture)
         trace(`[openai-live] move_head ${gesture} ${moved ? 'ok' : 'failed'}\n`)
         return { moved }
@@ -283,11 +285,13 @@ export function onContextCreated(robot, options) {
   ].filter(Boolean)
   // Backup for when the voice model answers without calling move_head.
   let voiceGestureAt = -Infinity
+  let headMovedAt = -Infinity // gestures jolt the body and read as falling over
   const onVoiceGesture =
     motion &&
     createVoiceGesture({
       play: (name) => {
         voiceGestureAt = Date.now()
+        headMovedAt = voiceGestureAt
         void motion.gesture(name).then((moved) => trace(`[openai-live] voice ${name} ${moved ? 'ok' : 'failed'}\n`))
       },
     })
@@ -313,6 +317,50 @@ export function onContextCreated(robot, options) {
     } catch {
       // A rendering failure must not prevent session cleanup.
     }
+  }
+  // Shaken → dizzy eyes and sweat; knocked over → tears and red LED; upside down → surprised and blue LED.
+  // Replaces the host's IMU emotion so the two do not fight. openaiLive.imuReaction:false keeps the host's.
+  if (expressions && robot.imu && settings.imuReaction !== false) {
+    const flashLed = (r, g, b) => {
+      try {
+        robot.lighting?.lightBlink(HEAD_LED, r, g, b, 300)
+        Timer.set(() => {
+          if (ledTimer !== undefined) ledRing?.reset()
+          else robot.lighting?.lightOff(HEAD_LED)
+        }, 3000)
+      } catch {
+        // LED failures must not break the reaction.
+      }
+    }
+    const wobbleEyes = () => {
+      DIZZY_STEPS.forEach(([left, right], i) => {
+        Timer.set(() => {
+          if (expressions.current() !== 'nervous') return
+          robot.setEyeOpen('left', left)
+          robot.setEyeOpen('right', right)
+        }, i * DIZZY_STEP_MS)
+      })
+      Timer.set(() => {
+        if (expressions.current() === 'nervous') setEyes(1)
+      }, DIZZY_STEPS.length * DIZZY_STEP_MS)
+    }
+    robot.imu.onEvent = createImuReaction({
+      react: (reaction) => {
+        trace(`[openai-live] imu ${reaction}\n`)
+        if (reaction === 'dizzy') {
+          expressions.show('nervous')
+          wobbleEyes()
+        } else if (reaction === 'fallen') {
+          expressions.show('sad')
+          flashLed(80, 0, 0)
+        } else {
+          expressions.show('surprised')
+          flashLed(0, 0, 80)
+        }
+      },
+      now: () => Date.now(),
+      quiet: () => Date.now() - headMovedAt < 3500,
+    })
   }
   session = new LiveSession({
     Conversation,

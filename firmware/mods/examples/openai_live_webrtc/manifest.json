@@ -10,7 +10,8 @@
     "openai-live-led-ring": "./led-ring",
     "openai-live-hands": "./hands",
     "openai-live-face-switch": "./face-switch",
-    "openai-live-face-touch": "./face-touch"
+    "openai-live-face-touch": "./face-touch",
+    "openai-live-imu-reaction": "./imu-reaction"
   },
   "config": {
     "openaiLive": {

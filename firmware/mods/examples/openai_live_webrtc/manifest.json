@@ -6,7 +6,8 @@
     "openai-live-motion": "./conversation-motion",
     "openai-live-head-tap": "./head-tap",
     "openai-live-voice-gesture": "./voice-gesture",
-    "openai-live-expression": "./expression"
+    "openai-live-expression": "./expression",
+    "openai-live-led-ring": "./led-ring"
   },
   "config": {
     "openaiLive": {

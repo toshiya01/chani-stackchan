@@ -5,6 +5,7 @@ import Modules from 'modules'
 import Net from 'net'
 import { createExpressionCues, createExpressions, EXPRESSIONS } from 'openai-live-expression'
 import { createHeadTap } from 'openai-live-head-tap'
+import { createLedRing } from 'openai-live-led-ring'
 import { createConversationMotion, GESTURES } from 'openai-live-motion'
 import { LiveSession } from 'openai-live-session'
 import { createVoiceGesture } from 'openai-live-voice-gesture'
@@ -13,6 +14,7 @@ import Timer from 'timer'
 const SESSION = 'openai-live:session'
 const MUTE = 'openai-live:mute'
 const MOTION_INTERVAL_MS = 300
+const LED_INTERVAL_MS = 200
 const PETTING_PAUSE_MS = 4000
 const VOICE_GESTURE_COVER_MS = 6000 // the model's own move_head call for the same request is skipped
 const BLINK_MIN_MS = 3000
@@ -171,7 +173,15 @@ export function onContextCreated(robot, options) {
     onVoiceGesture?.(fragment)
     onExpressionCue?.(fragment)
   }
-  let motionTimer, blinkTimer
+  let motionTimer, blinkTimer, ledTimer
+  // Head ring color follows the expression, brightness follows the voice; openaiLive.ledRing:false turns it off.
+  const ledRing =
+    settings.ledRing === false || !robot.lighting
+      ? undefined
+      : createLedRing({
+          on: (r, g, b) => robot.lighting.lightOn(HEAD_LED, r, g, b),
+          rainbow: () => robot.lighting.lightRainbow(HEAD_LED),
+        })
   function setEyes(value) {
     try {
       robot.setEyeOpen('left', value)
@@ -239,6 +249,19 @@ export function onContextCreated(robot, options) {
         expressions?.clear()
         setEyes(1)
       }
+      if (state === 'connected' && ledRing && ledTimer === undefined) {
+        ledRing.reset()
+        ledTimer = Timer.repeat(() => {
+          try {
+            ledRing.update({ expression: expressions?.current(), referenceLevel: levels?.levels().referenceLevel ?? 0 })
+          } catch {
+            // An LED write failure must not break the conversation.
+          }
+        }, LED_INTERVAL_MS)
+      } else if (state !== 'connected' && ledTimer !== undefined) {
+        Timer.clear(ledTimer)
+        ledTimer = undefined
+      }
       if (state === 'connected' && motion && motionTimer === undefined) {
         motionTimer = Timer.repeat(() => {
           const audio = levels?.levels() ?? {}
@@ -256,7 +279,7 @@ export function onContextCreated(robot, options) {
         // Sakura: state balloon removed (covers face); the head LED ring shows state instead
         const light = robot.lighting
         if (state === 'connecting') light?.lightBlink(HEAD_LED, 0, 0, 32, 300)
-        else if (state === 'connected') light?.lightOn(HEAD_LED, 0, 12, 0)
+        else if (state === 'connected' && !ledRing) light?.lightOn(HEAD_LED, 0, 12, 0)
         else light?.lightOff(HEAD_LED)
       } catch {
         // Display failures must not prevent native audio/radio cleanup.

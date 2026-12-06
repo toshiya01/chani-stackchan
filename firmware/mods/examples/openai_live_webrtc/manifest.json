@@ -11,7 +11,8 @@
     "openai-live-hands": "./hands",
     "openai-live-face-switch": "./face-switch",
     "openai-live-face-touch": "./face-touch",
-    "openai-live-imu-reaction": "./imu-reaction"
+    "openai-live-imu-reaction": "./imu-reaction",
+    "openai-live-time-note": "./time-note"
   },
   "config": {
     "openaiLive": {

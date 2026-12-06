@@ -12,6 +12,7 @@ import { createImuReaction, DIZZY_STEP_MS, DIZZY_STEPS } from 'openai-live-imu-r
 import { createLedRing } from 'openai-live-led-ring'
 import { createConversationMotion, GESTURES } from 'openai-live-motion'
 import { LiveSession } from 'openai-live-session'
+import { withTime } from 'openai-live-time-note'
 import { createVoiceGesture } from 'openai-live-voice-gesture'
 import { Content } from 'piu/MC'
 import Timer from 'timer'
@@ -368,7 +369,8 @@ export function onContextCreated(robot, options) {
     networkReady: robot.connectivity.network?.ready,
     acquireLowLatency: () => power.acquireLowLatency(),
     amp: globalThis.amp,
-    settings,
+    // The current local time goes into the instructions at each session start.
+    settings: withTime(settings),
     tools,
     onTranscript,
     log: trace,

@@ -9,7 +9,8 @@
     "openai-live-expression": "./expression",
     "openai-live-led-ring": "./led-ring",
     "openai-live-hands": "./hands",
-    "openai-live-face-switch": "./face-switch"
+    "openai-live-face-switch": "./face-switch",
+    "openai-live-face-touch": "./face-touch"
   },
   "config": {
     "openaiLive": {

@@ -5,12 +5,14 @@ import Modules from 'modules'
 import Net from 'net'
 import { createExpressionCues, createExpressions, EXPRESSIONS } from 'openai-live-expression'
 import { createVoiceFace, FACES } from 'openai-live-face-switch'
+import { createFaceTouch, STATUS_BAR_HEIGHT } from 'openai-live-face-touch'
 import { createHands, HAND_ANIMATIONS, HAND_CUES } from 'openai-live-hands'
 import { createHeadTap } from 'openai-live-head-tap'
 import { createLedRing } from 'openai-live-led-ring'
 import { createConversationMotion, GESTURES } from 'openai-live-motion'
 import { LiveSession } from 'openai-live-session'
 import { createVoiceGesture } from 'openai-live-voice-gesture'
+import { Content } from 'piu/MC'
 import Timer from 'timer'
 
 const SESSION = 'openai-live:session'
@@ -116,6 +118,36 @@ export function onContextCreated(robot, options) {
           later: (fn, ms) => Timer.set(fn, ms),
           cancel: (timer) => Timer.clear(timer),
         })
+  // Touching the face on screen: eye → squint, cheek → shy, mouth → surprised, else happy;
+  // three quick pokes → angry. openaiLive.faceTouch:false turns it off.
+  if (expressions && settings.faceTouch !== false) {
+    const onFaceTouch = createFaceTouch({
+      show: (name, region) => {
+        if (expressions.show(name)) trace(`[openai-live] touch ${region} ${name}\n`)
+      },
+      now: () => Date.now(),
+    })
+    const TouchLayer = Content.template(() => ({
+      left: 0,
+      right: 0,
+      top: 0,
+      bottom: 0,
+      active: true,
+      Behavior: class extends Behavior {
+        onTouchEnded(content, _id, x, y) {
+          // Only the top strip keeps the host reaction (reveal the status bar and its menu);
+          // anywhere else changes the face without popping up the clock and battery.
+          if (y < STATUS_BAR_HEIGHT) content.bubble('onFaceTouch')
+          else onFaceTouch(x, y)
+        }
+      },
+    }))
+    try {
+      robot.ui.addEffect(new TouchLayer({}), 'openai-live-face-touch')
+    } catch (error) {
+      trace(`[openai-live] face touch unavailable: ${error?.message ?? error}\n`)
+    }
+  }
   const onExpressionCue =
     expressions &&
     createExpressionCues({

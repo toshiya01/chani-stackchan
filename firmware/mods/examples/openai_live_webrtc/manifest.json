@@ -8,7 +8,8 @@
     "openai-live-voice-gesture": "./voice-gesture",
     "openai-live-expression": "./expression",
     "openai-live-led-ring": "./led-ring",
-    "openai-live-hands": "./hands"
+    "openai-live-hands": "./hands",
+    "openai-live-face-switch": "./face-switch"
   },
   "config": {
     "openaiLive": {

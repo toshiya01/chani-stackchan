@@ -4,6 +4,7 @@ import { Emotion } from 'face-state'
 import Modules from 'modules'
 import Net from 'net'
 import { createExpressionCues, createExpressions, EXPRESSIONS } from 'openai-live-expression'
+import { createVoiceFace, FACES } from 'openai-live-face-switch'
 import { createHands, HAND_ANIMATIONS, HAND_CUES } from 'openai-live-hands'
 import { createHeadTap } from 'openai-live-head-tap'
 import { createLedRing } from 'openai-live-led-ring'
@@ -148,6 +149,37 @@ export function onContextCreated(robot, options) {
       now: () => Date.now(),
       cues: HAND_CUES,
     })
+  // Whole-face transformations from the host face types; openaiLive.faceSwitch:false turns them off.
+  let faceName = 'normal'
+  function createFace(name) {
+    if (name === 'dog') return new (Modules.importNow('behaviors/face').DogFace)({})
+    if (name === 'sunglasses') return new (Modules.importNow('parts/image/deal-with-it-face').DealWithItFace)({})
+    if (name === 'jitome') {
+      const jitome = Modules.importNow('jitome-face')
+      return jitome.isJitomeFaceSupported() ? jitome.createJitomeFace().content : undefined
+    }
+    return new (Modules.importNow('behaviors/face').SimpleFace)({})
+  }
+  function changeFace(name) {
+    if (!FACES.includes(name)) return false
+    if (name === faceName) return true
+    try {
+      const face = createFace(name)
+      if (!face) return false
+      robot.ui.setFace(face)
+      faceName = name
+      return true
+    } catch (error) {
+      trace(`[openai-live] face ${name} error: ${error?.message ?? error}\n`)
+      return false
+    }
+  }
+  const faceSwitch = settings.faceSwitch !== false && robot.ui?.setFace !== undefined
+  const onVoiceFace =
+    faceSwitch &&
+    createVoiceFace({
+      change: (name) => trace(`[openai-live] voice face ${name} ${changeFace(name) ? 'ok' : 'failed'}\n`),
+    })
   // The AI moves the head itself instead of only saying it did.
   const tools = [
     motion && {
@@ -200,6 +232,22 @@ export function onContextCreated(robot, options) {
         return { shown }
       },
     },
+    faceSwitch && {
+      name: 'change_face',
+      description:
+        "Transform Stack-chan's whole face until asked to change back: dog (강아지), sunglasses (선글라스, cool), jitome (게슴츠레한 눈, unimpressed), normal (원래 얼굴). Call it whenever the user asks you to transform or change your face.",
+      parameters: {
+        type: 'object',
+        properties: { face: { type: 'string', enum: FACES } },
+        required: ['face'],
+        additionalProperties: false,
+      },
+      execute: async ({ face }) => {
+        const changed = changeFace(face)
+        trace(`[openai-live] change_face ${face} ${changed ? 'ok' : 'failed'}\n`)
+        return { changed }
+      },
+    },
   ].filter(Boolean)
   // Backup for when the voice model answers without calling move_head.
   let voiceGestureAt = -Infinity
@@ -215,6 +263,7 @@ export function onContextCreated(robot, options) {
     onVoiceGesture?.(fragment)
     onExpressionCue?.(fragment)
     onHandCue?.(fragment)
+    if (onVoiceFace) onVoiceFace(fragment)
   }
   let motionTimer, blinkTimer, ledTimer
   // Head ring color follows the expression, brightness follows the voice; openaiLive.ledRing:false turns it off.
@@ -291,6 +340,7 @@ export function onContextCreated(robot, options) {
         blinkTimer = undefined
         expressions?.clear()
         hands?.hide()
+        if (faceSwitch) changeFace('normal')
         setEyes(1)
       }
       if (state === 'connected' && ledRing && ledTimer === undefined) {

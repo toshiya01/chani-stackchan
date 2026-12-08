@@ -198,6 +198,18 @@ await test('mute acknowledgments must match the command', async () => {
   await unmute
   check(!h.localMute)
 })
+await test('commentary is sent only while connected, with a null delegation', async () => {
+  const h = harness()
+  equal(h.c.appendCommentary('timer rang'), false)
+  await h.connect()
+  equal(h.c.appendCommentary('timer rang'), true)
+  const sent = h.sent.at(-1)
+  equal(sent.type, 'session.commentary.append')
+  equal(sent.content, 'timer rang')
+  equal(sent.delegation_id, null)
+  equal(h.c.appendCommentary(''), false)
+  equal(h.c.appendCommentary('x'.repeat(2001)), false)
+})
 await test('unmute timeout keeps microphone locally muted', async () => {
   const h = harness()
   await h.connect()

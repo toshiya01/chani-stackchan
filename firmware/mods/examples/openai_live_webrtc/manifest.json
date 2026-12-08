@@ -13,7 +13,8 @@
     "openai-live-face-touch": "./face-touch",
     "openai-live-imu-reaction": "./imu-reaction",
     "openai-live-time-note": "./time-note",
-    "openai-live-weather": "./weather"
+    "openai-live-weather": "./weather",
+    "openai-live-timers": "./timers"
   },
   "config": {
     "openaiLive": {

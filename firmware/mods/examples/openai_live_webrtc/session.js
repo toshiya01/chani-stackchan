@@ -142,6 +142,13 @@ export class LiveSession {
     }
   }
 
+  // Asks the live model to say something (OpenAI only); false when no session can take it.
+  say(text) {
+    const entry = this.active
+    if (!entry || entry.cancelled) return false
+    return entry.conversation?.appendCommentary?.(text) ?? false
+  }
+
   async setMuted(muted) {
     const entry = this.active,
       conversation = entry?.conversation

@@ -13,6 +13,7 @@ import { createLedRing } from 'openai-live-led-ring'
 import { createConversationMotion, GESTURES } from 'openai-live-motion'
 import { LiveSession } from 'openai-live-session'
 import { withTime } from 'openai-live-time-note'
+import { createTimers, createVoiceTimer, secondsUntil } from 'openai-live-timers'
 import { createVoiceGesture } from 'openai-live-voice-gesture'
 import { createWeather } from 'openai-live-weather'
 import { Content } from 'piu/MC'
@@ -283,6 +284,33 @@ export function onContextCreated(robot, options) {
     createVoiceFace({
       change: (name) => trace(`[openai-live] voice face ${name} ${changeFace(name) ? 'ok' : 'failed'}\n`),
     })
+  // Timers and alarms: surprised face, clapping hands, yellow LED, and beeps when idle.
+  const timers = createTimers({
+    later: (fn, ms) => Timer.set(fn, ms),
+    cancel: (timer) => Timer.clear(timer),
+    now: () => Date.now(),
+    ring: (label) => {
+      expressions?.show('surprised')
+      hands?.show('clap')
+      flashLed(80, 60, 0, 10000)
+      // The speaker belongs to the live session while one runs, so Stack-chan says it instead.
+      const said = session?.say(
+        `방금 사용자가 맞춰 둔 타이머${label ? `(${label})` : ''}가 울렸어. 지금 바로 사용자에게 시간이 됐다고 짧고 반갑게 말해.`,
+      )
+      trace(`[openai-live] timer ring${said ? ' said' : ''}\n`)
+      if (!session?.active && robot.audio?.tone) {
+        void (async () => {
+          for (let i = 0; i < 3; i++) {
+            await robot.audio.tone(880, 200).catch(() => {})
+            await new Promise((resolve) => Timer.set(resolve, 150))
+          }
+        })()
+      }
+    },
+  })
+  const onVoiceTimer = createVoiceTimer({
+    add: (seconds) => trace(`[openai-live] voice timer ${seconds}s ${timers.add(seconds) ? 'ok' : 'failed'}\n`),
+  })
   // The AI moves the head itself instead of only saying it did.
   const tools = [
     motion && {
@@ -352,6 +380,42 @@ export function onContextCreated(robot, options) {
         return { changed }
       },
     },
+    {
+      name: 'set_timer',
+      description:
+        'Set a timer or an alarm. Use minutes/seconds for "N분 뒤에 알려줘", or at (24h local HH:MM) for "7시 반에 깨워줘". When it rings Stack-chan shows a surprised face, claps and flashes its LED. Tell the user when it will ring.',
+      parameters: {
+        type: 'object',
+        properties: {
+          minutes: { type: ['number', 'null'] },
+          seconds: { type: ['number', 'null'] },
+          at: { type: ['string', 'null'], description: 'local time HH:MM, 24h' },
+          label: { type: ['string', 'null'] },
+        },
+        // Strict function schemas must list every property; unused ones come as null.
+        required: ['minutes', 'seconds', 'at', 'label'],
+        additionalProperties: false,
+      },
+      execute: async ({ minutes, seconds, at, label }) => {
+        const total = at ? secondsUntil(at, new Date()) : (minutes ?? 0) * 60 + (seconds ?? 0)
+        label = label ?? ''
+        const set = timers.add(total ?? 0, label)
+        trace(`[openai-live] set_timer ${set}s ${set ? 'ok' : 'failed'}\n`)
+        return set ? { set: true, rings_in_seconds: set } : { set: false }
+      },
+    },
+    {
+      name: 'cancel_timers',
+      description: 'Cancel every timer and alarm. Call it when the user says to stop or cancel the timer.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+      execute: async () => ({ cancelled: timers.cancelAll() }),
+    },
+    {
+      name: 'list_timers',
+      description: 'List the timers and alarms still waiting, with seconds left.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+      execute: async () => ({ timers: timers.list() }),
+    },
   ].filter(Boolean)
   // Backup for when the voice model answers without calling move_head.
   let voiceGestureAt = -Infinity
@@ -370,6 +434,7 @@ export function onContextCreated(robot, options) {
     onExpressionCue?.(fragment)
     onHandCue?.(fragment)
     if (onVoiceFace) onVoiceFace(fragment)
+    onVoiceTimer(fragment)
   }
   let motionTimer, blinkTimer, ledTimer
   // Head ring color follows the expression, brightness follows the voice; openaiLive.ledRing:false turns it off.
@@ -388,20 +453,21 @@ export function onContextCreated(robot, options) {
       // A rendering failure must not prevent session cleanup.
     }
   }
+  // Blink the head ring, then hand it back to the session ring (or turn it off when idle).
+  function flashLed(r, g, b, ms = 3000) {
+    try {
+      robot.lighting?.lightBlink(HEAD_LED, r, g, b, 300)
+      Timer.set(() => {
+        if (ledTimer !== undefined) ledRing?.reset()
+        else robot.lighting?.lightOff(HEAD_LED)
+      }, ms)
+    } catch {
+      // LED failures must not break the reaction.
+    }
+  }
   // Shaken → dizzy eyes and sweat; knocked over → tears and red LED; upside down → surprised and blue LED.
   // Replaces the host's IMU emotion so the two do not fight. openaiLive.imuReaction:false keeps the host's.
   if (expressions && robot.imu && settings.imuReaction !== false) {
-    const flashLed = (r, g, b) => {
-      try {
-        robot.lighting?.lightBlink(HEAD_LED, r, g, b, 300)
-        Timer.set(() => {
-          if (ledTimer !== undefined) ledRing?.reset()
-          else robot.lighting?.lightOff(HEAD_LED)
-        }, 3000)
-      } catch {
-        // LED failures must not break the reaction.
-      }
-    }
     const wobbleEyes = () => {
       DIZZY_STEPS.forEach(([left, right], i) => {
         Timer.set(() => {

@@ -94,5 +94,7 @@ declare module 'realtimeConversation' {
     setMuted(value: boolean): Promise<void>
     setVolume(value: number): void
     setTools(tools: ConversationTool[]): void
+    /** Sends session.commentary.append while connected; false when not sent. */
+    appendCommentary(content: string): boolean
   }
 }

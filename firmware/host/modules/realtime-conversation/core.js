@@ -217,6 +217,18 @@ export default class Conversation {
     return pending.promise
   }
 
+  // Speakable context for the Live model (e.g. "the timer rang"); Responses delegation needs a null delegation_id.
+  appendCommentary(content) {
+    if (this.#state !== 'connected' || typeof content !== 'string' || !content || content.length > 2000) return false
+    try {
+      this.#send({ type: 'session.commentary.append', delegation_id: null, content })
+      return true
+    } catch (error) {
+      this.#fail(error)
+      return false
+    }
+  }
+
   async #signal(sdp) {
     if (this.#signaled || this.#signalPending || this.#state !== 'connecting') return
     if (typeof sdp !== 'string' || !sdp.startsWith('v=0') || sdp.length > 65536)

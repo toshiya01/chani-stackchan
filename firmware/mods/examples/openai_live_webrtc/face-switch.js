@@ -35,3 +35,13 @@ export function createVoiceFace({ change }) {
     change(name)
   }
 }
+
+// RFID cards: each card UID always maps to the same costume; tapping it while
+// wearing that costume goes back to normal.
+const COSTUMES = FACES.filter((name) => name !== 'normal')
+export function cardFace(uidHex, current) {
+  let sum = 0
+  for (const ch of String(uidHex)) sum += ch.charCodeAt(0)
+  const face = COSTUMES[sum % COSTUMES.length]
+  return face === current ? 'normal' : face
+}

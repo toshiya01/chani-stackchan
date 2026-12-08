@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createVoiceFace, faceFor } from './face-switch.js'
+import { cardFace, createVoiceFace, faceFor } from './face-switch.js'
 
 test('Korean requests pick a face', () => {
   assert.equal(faceFor('강아지로 변신해 봐'), 'dog')
@@ -28,4 +28,13 @@ test('one change per user turn, split deltas still match, the robot never trigge
   onFragment({ role: 'assistant', delta: '멍!' })
   onFragment({ role: 'user', delta: '원래대로 해' })
   assert.deepEqual(changed, ['dog', 'normal'])
+})
+
+test('a card always picks the same costume, and tapping it again takes it off', () => {
+  const face = cardFace('04A1B2C3D4E5F6', 'normal')
+  assert.ok(['dog', 'sunglasses', 'jitome'].includes(face))
+  assert.equal(cardFace('04A1B2C3D4E5F6', 'normal'), face)
+  assert.equal(cardFace('04A1B2C3D4E5F6', face), 'normal')
+  const faces = new Set(['01', '02', '03'].map((uid) => cardFace(uid, 'normal')))
+  assert.equal(faces.size, 3)
 })

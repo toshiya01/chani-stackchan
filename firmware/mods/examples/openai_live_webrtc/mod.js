@@ -5,7 +5,7 @@ import Modules from 'modules'
 import Net from 'net'
 import { batteryNote, createBatteryWatch } from 'openai-live-battery'
 import { createExpressionCues, createExpressions, EXPRESSIONS } from 'openai-live-expression'
-import { createVoiceFace, FACES } from 'openai-live-face-switch'
+import { cardFace, createVoiceFace, FACES } from 'openai-live-face-switch'
 import { createFaceTouch, STATUS_BAR_HEIGHT } from 'openai-live-face-touch'
 import { createHands, HAND_ANIMATIONS, HAND_CUES } from 'openai-live-hands'
 import { createHeadTap } from 'openai-live-head-tap'
@@ -37,6 +37,10 @@ const WEATHER_FIRST_MS = 15000
 const WEATHER_EVERY_MS = 30 * 60 * 1000
 const FETCH_TIMEOUT_MS = 15000
 const BATTERY_EVERY_MS = 60 * 1000
+const RFID_POLL_MS = 1000
+const CARD_LOOK_DELAYS_MS = [300, 700, 1000] // after a head press in a session
+const CARD_TAP_MS = 3000 // a head tap this soon after a card is the card being placed
+const FACE_WORDS = { dog: '강아지', sunglasses: '선글라스 쓴 얼굴', jitome: '게슴츠레한 눈' }
 
 // One small HTTPS GET with the host's ECMA-419 client; resolves the parsed JSON body.
 function fetchJson(host, path) {
@@ -543,6 +547,48 @@ export function onContextCreated(robot, options) {
     trace(`[openai-live] battery ${battery.level() ?? '-'}%\n`)
     Timer.repeat(() => battery.check(), BATTERY_EVERY_MS)
   }
+  // RFID cards put on a costume (dog / sunglasses / jitome); the same card takes it off.
+  // Each sample is synchronous I2C that stutters live audio, so polling runs only while idle;
+  // during a session the card is read when it touches the head (see onHeadTap).
+  // openaiLive.rfid:false turns it off.
+  const RFID = globalThis.device?.sensor?.RFID
+  let readCard // samples once; true when a card was just placed or removed
+  let cardAt = -Infinity
+  if (faceSwitch && RFID && settings.rfid !== false) {
+    try {
+      const reader = new RFID()
+      reader.configure({ antenna: true })
+      readCard = () => {
+        try {
+          const card = reader.sample()
+          if (!card) return false
+          cardAt = Date.now() // placing or removing a card both touch the head
+          if (!card.present) return true
+          const name = cardFace(card.uidHex, faceName)
+          const changed = changeFace(name)
+          trace(`[openai-live] card face ${name} ${changed ? 'ok' : 'failed'}\n`)
+          if (!changed) return true
+          flashLed(0, 80, 0, 2000)
+          robot.audio?.tone && !session?.active && void robot.audio.tone(1320, 120).catch(() => {})
+          session?.say(
+            name === 'normal'
+              ? '사용자가 카드를 대서 원래 얼굴로 돌아왔어. 짧게 반응해.'
+              : `사용자가 카드를 대서 ${FACE_WORDS[name]}(으)로 변신했어. 변신한 캐릭터답게 짧게 반응해.`,
+          )
+          return true
+        } catch (error) {
+          trace(`[openai-live] card error: ${error?.message ?? error}\n`)
+          return false
+        }
+      }
+      Timer.repeat(() => {
+        if (!session?.active) readCard()
+      }, RFID_POLL_MS)
+      trace('[openai-live] rfid ready\n')
+    } catch (error) {
+      trace(`[openai-live] rfid start failed: ${error?.message ?? error}\n`)
+    }
+  }
   session = new LiveSession({
     Conversation,
     audio: robot.audio,
@@ -654,6 +700,8 @@ export function onContextCreated(robot, options) {
   trace(`[openai-live] head touch ${touchPanel ? 'ready' : 'missing'}\n`)
   const onHeadTap = createHeadTap({
     onTap: () => {
+      // Putting a card on the head also touches it: that is a card, not a tap.
+      if (Date.now() - cardAt < CARD_TAP_MS || readCard?.()) return
       if (session.active) void session.stop()
       else void session.start()
     },
@@ -662,8 +710,26 @@ export function onContextCreated(robot, options) {
     later: (fn, ms) => Timer.set(fn, ms),
     cancel: (timer) => Timer.clear(timer),
   })
-  if (touchPanel?.subscribe) touchPanel.subscribe(onHeadTap)
-  else if (touchPanel) touchPanel.onEvent = onHeadTap
+  // During a session the reader is idle, so a card is looked for whenever the head is touched
+  // (placing a card reads as a long press or swipe, not a tap).
+  let cardLook
+  const lookForCard = (delays) => {
+    if (delays.length === 0) {
+      cardLook = undefined
+      return
+    }
+    cardLook = Timer.set(() => {
+      if (!readCard()) lookForCard(delays.slice(1))
+      else cardLook = undefined
+    }, delays[0])
+  }
+  const onHeadTouch = (event) => {
+    if (readCard && session.active && event.gesture === 'press' && cardLook === undefined)
+      lookForCard(CARD_LOOK_DELAYS_MS)
+    onHeadTap(event)
+  }
+  if (touchPanel?.subscribe) touchPanel.subscribe(onHeadTouch)
+  else if (touchPanel) touchPanel.onEvent = onHeadTouch
   drawer.addDrawerButton({
     key: SESSION,
     label: 'OpenAI 会話',

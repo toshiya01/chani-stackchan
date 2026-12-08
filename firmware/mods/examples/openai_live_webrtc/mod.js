@@ -3,6 +3,7 @@ import { MusicNotes } from 'effects/music-notes'
 import { Emotion } from 'face-state'
 import Modules from 'modules'
 import Net from 'net'
+import { batteryNote, createBatteryWatch } from 'openai-live-battery'
 import { createExpressionCues, createExpressions, EXPRESSIONS } from 'openai-live-expression'
 import { createVoiceFace, FACES } from 'openai-live-face-switch'
 import { createFaceTouch, STATUS_BAR_HEIGHT } from 'openai-live-face-touch'
@@ -35,6 +36,7 @@ let session
 const WEATHER_FIRST_MS = 15000
 const WEATHER_EVERY_MS = 30 * 60 * 1000
 const FETCH_TIMEOUT_MS = 15000
+const BATTERY_EVERY_MS = 60 * 1000
 
 // One small HTTPS GET with the host's ECMA-419 client; resolves the parsed JSON body.
 function fetchJson(host, path) {
@@ -510,6 +512,37 @@ export function onContextCreated(robot, options) {
       Timer.repeat(refreshWeather, WEATHER_EVERY_MS)
     }, WEATHER_FIRST_MS)
   }
+  // Low battery: sleepy face and red LED; Stack-chan asks for a charge (or beeps low when idle).
+  const readBattery = Modules.has('battery-status') ? Modules.importNow('battery-status') : undefined
+  const battery =
+    typeof readBattery === 'function' &&
+    createBatteryWatch({
+      read: () => {
+        try {
+          return readBattery()
+        } catch {
+          return undefined
+        }
+      },
+      alert: (level) => {
+        expressions?.show('sleepy')
+        flashLed(80, 0, 0, 8000)
+        const said = session?.say(
+          `배터리가 ${level}%밖에 안 남았어. 졸린 목소리로 충전해 달라고 사용자에게 짧게 부탁해.`,
+        )
+        trace(`[openai-live] battery low ${level}%${said ? ' said' : ''}\n`)
+        if (!session?.active && robot.audio?.tone)
+          void robot.audio
+            .tone(330, 400)
+            .then(() => robot.audio.tone(262, 600))
+            .catch(() => {})
+      },
+    })
+  if (battery) {
+    battery.check()
+    trace(`[openai-live] battery ${battery.level() ?? '-'}%\n`)
+    Timer.repeat(() => battery.check(), BATTERY_EVERY_MS)
+  }
   session = new LiveSession({
     Conversation,
     audio: robot.audio,
@@ -517,7 +550,11 @@ export function onContextCreated(robot, options) {
     acquireLowLatency: () => power.acquireLowLatency(),
     amp: globalThis.amp,
     // The current local time goes into the instructions at each session start.
-    settings: withTime(settings, undefined, () => weather?.note() ?? ''),
+    settings: withTime(
+      settings,
+      undefined,
+      () => `${weather?.note() ?? ''}${battery ? batteryNote(battery.level()) : ''}`,
+    ),
     tools,
     onTranscript,
     log: trace,

@@ -14,7 +14,8 @@
     "openai-live-imu-reaction": "./imu-reaction",
     "openai-live-time-note": "./time-note",
     "openai-live-weather": "./weather",
-    "openai-live-timers": "./timers"
+    "openai-live-timers": "./timers",
+    "openai-live-battery": "./battery"
   },
   "config": {
     "openaiLive": {

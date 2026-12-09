@@ -1,5 +1,9 @@
 {
-  "include": ["$(MODDABLE)/examples/manifest_mod.json"],
+  "include": [
+    "$(MODDABLE)/examples/manifest_mod.json",
+    "$(MODDABLE)/examples/manifest_typings.json",
+    "../../../host/app/manifest_typings.json"
+  ],
   "modules": {
     "*": ["./mod"],
     "openai-live-session": "./session",
@@ -15,7 +19,8 @@
     "openai-live-time-note": "./time-note",
     "openai-live-weather": "./weather",
     "openai-live-timers": "./timers",
-    "openai-live-battery": "./battery"
+    "openai-live-battery": "./battery",
+    "miniapp": "../stackchan_minigames/miniapp"
   },
   "config": {
     "openaiLive": {
@@ -28,5 +33,18 @@
       "diagnostics": false,
       "motion": false
     }
+  },
+  "resources": {
+    "*": ["../stackchan_minigames/assets/stack-chan"],
+    "*-mask": [
+      "../stackchan_minigames/assets/player-left",
+      "../stackchan_minigames/assets/player-center",
+      "../stackchan_minigames/assets/player-right",
+      "../stackchan_minigames/assets/screw",
+      "../stackchan_minigames/assets/m5stack",
+      "../stackchan_minigames/assets/bubble",
+      "../stackchan_minigames/assets/bomb",
+      "../stackchan_minigames/assets/miss"
+    ]
   }
 }

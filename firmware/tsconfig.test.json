@@ -101,6 +101,9 @@
       "stored-wifi": [
         "./host/modules/connectivity/stored-wifi.ts"
       ],
+      "saved-wifi": [
+        "./host/modules/connectivity/saved-wifi.ts"
+      ],
       "preference-write-guard": [
         "./host/modules/connectivity/preference-write-guard.ts"
       ],

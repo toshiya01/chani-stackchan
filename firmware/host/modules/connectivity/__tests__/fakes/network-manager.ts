@@ -4,6 +4,8 @@ export type StartNetworkConnectionOptions = {
   ssid: string
   password: string
   scanBeforeConnect?: boolean
+  networks?: Array<{ ssid: string; password: string }>
+  onJoined?: (ssid: string, password: string) => void
   onStateChanged?: (state: NetworkConnectionState) => void
   onConnected?: () => void
   onError?: (reason?: string) => void

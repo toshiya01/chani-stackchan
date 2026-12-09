@@ -18,6 +18,7 @@ function installBareSpecifierPackages(): void {
     hasDefaultExport: true,
   })
   writeAliasPackage(modulesRoot, 'network-state', resolve(modulesRoot, 'connectivity/network-state.js'))
+  writeAliasPackage(modulesRoot, 'saved-wifi', resolve(modulesRoot, 'connectivity/saved-wifi.js'))
   writeAliasPackage(modulesRoot, 'time', resolve(modulesRoot, 'testing/fakes/time.js'), {
     hasDefaultExport: true,
   })
@@ -127,6 +128,32 @@ test('NetworkService scanAndConnect reports scan exhaustion when the target acce
 
   assert.equal(failureReason, 'Access point "stackchan-ap" not found')
   assert.equal(getFakeWiFiInstances()[0]?.connectOptions, undefined)
+  service.close()
+})
+
+test('NetworkService scanAndConnect falls back to the strongest saved network when the main one is out of range', async () => {
+  const { NetworkService } = await setup()
+  FakeWiFi.scanResults = [
+    { ssid: 'cafe', rssi: -70 },
+    { ssid: 'hotspot', rssi: -40 },
+  ]
+  const joined: string[] = []
+  const service = new NetworkService({
+    ssid: 'home',
+    password: 'secret',
+    networks: [
+      { ssid: 'cafe', password: 'latte' },
+      { ssid: 'hotspot', password: 'phone' },
+    ],
+    onJoined: (ssid) => joined.push(ssid),
+  })
+
+  service.scanAndConnect()
+  getFakeWiFiInstances()[0]?.emitGotIP()
+
+  assert.deepEqual(getFakeWiFiInstances()[0]?.connectOptions, { SSID: 'hotspot', password: 'phone', secure: true })
+  assert.deepEqual(joined, ['hotspot'])
+  assert.equal(service.matchesCredentials({ ssid: 'home', password: 'secret' }), true)
   service.close()
 })
 

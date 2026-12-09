@@ -45,6 +45,7 @@ function installBareSpecifierPackages(): void {
     hasDefaultExport: true,
   })
   writeAliasPackage(modulesRoot, 'stored-wifi', resolve(modulesRoot, 'connectivity/stored-wifi.js'))
+  writeAliasPackage(modulesRoot, 'saved-wifi', resolve(modulesRoot, 'connectivity/saved-wifi.js'))
   writeAliasPackage(modulesRoot, 'timer', resolve(modulesRoot, 'testing/fakes/timer.js'), { hasDefaultExport: true })
   writeAliasPackage(modulesRoot, 'mac-address', resolve(modulesRoot, 'util/sim/mac-address.js'), {
     hasDefaultExport: true,
@@ -95,7 +96,31 @@ test('connectStoredWiFi starts a network connection from stored preferences', as
   })
 
   assert.equal(connectStoredWiFi(), true)
-  assert.deepEqual(networkManager.getStartedConnections(), [{ ssid: 'stackchan-ap', password: 'secret' }])
+  assert.deepEqual(credentials(networkManager.getStartedConnections()), [{ ssid: 'stackchan-ap', password: 'secret' }])
+})
+
+test('connectStoredWiFi offers the saved networks and remembers the one that joined', async () => {
+  const { connectStoredWiFi, clearStoredWiFiCredentials, networkManager } = await setup({
+    'wifi.ssid': 'home',
+    'wifi.password': 'secret',
+    'wifi.saved': JSON.stringify([{ ssid: 'cafe', password: 'latte' }]),
+  })
+  const { default: Preference } = await import('../../testing/fakes/preference.js')
+
+  assert.equal(connectStoredWiFi({ scanBeforeConnect: true }), true)
+  const options = networkManager.getStartedConnections()[0] as unknown as {
+    networks: unknown
+    onJoined(ssid: string, password: string): void
+  }
+  assert.deepEqual(options.networks, [{ ssid: 'cafe', password: 'latte' }])
+  options.onJoined('home', 'secret')
+  assert.deepEqual(JSON.parse(String(Preference.get('wifi', 'saved'))), [
+    { ssid: 'home', password: 'secret' },
+    { ssid: 'cafe', password: 'latte' },
+  ])
+
+  clearStoredWiFiCredentials()
+  assert.equal(Preference.get('wifi', 'saved'), '')
 })
 
 test('connectStoredWiFi does not start a network connection without stored SSID', async () => {
@@ -114,7 +139,9 @@ test('connectStoredWiFi accepts settings-screen credential overrides', async () 
   assert.equal(connectStoredWiFi({ ssid: 'settings-ap', password: 'settings-secret' }), true)
   stopStoredWiFiConnection()
 
-  assert.deepEqual(networkManager.getStartedConnections(), [{ ssid: 'settings-ap', password: 'settings-secret' }])
+  assert.deepEqual(credentials(networkManager.getStartedConnections()), [
+    { ssid: 'settings-ap', password: 'settings-secret' },
+  ])
   assert.equal(networkManager.getStopCount(), 1)
 })
 

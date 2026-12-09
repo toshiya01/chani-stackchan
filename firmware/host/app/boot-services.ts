@@ -33,6 +33,8 @@ export type HostBootServicesOptions = {
   wifi?: {
     maxAttempts?: number
     retryDelayMs?: number
+    /** Networks known in advance, as { ssid, password } entries. */
+    networks?: unknown
     onStatusChanged?: (status: BootWiFiStatus) => void
     promptRecoveryChoice?: (status: BootWiFiStatus & { reason: string }) => Promise<BootWiFiRecoveryChoice>
   }
@@ -93,7 +95,7 @@ async function startStoredWiFi(
         maxAttempts,
         message: localize('splash.connecting', { attempt, maxAttempts }),
       })
-      const result = await connectStoredWiFiOnce()
+      const result = await connectStoredWiFiOnce(options.networks)
       if (result.status !== 'failed') {
         return result
       }
@@ -123,7 +125,7 @@ async function startStoredWiFi(
   }
 }
 
-function connectStoredWiFiOnce(): Promise<NetworkReadyResult> {
+function connectStoredWiFiOnce(networks?: unknown): Promise<NetworkReadyResult> {
   return new Promise((resolve) => {
     let settled = false
     const finish = (result: NetworkReadyResult) => {
@@ -139,6 +141,7 @@ function connectStoredWiFiOnce(): Promise<NetworkReadyResult> {
       stopStoredWiFiConnection()
       const started = connectStoredWiFi({
         ...getBootWiFiCredentials(),
+        networks,
         scanBeforeConnect: true,
         onConnected: () => finish({ status: 'connected' }),
         onError: (reason) => {

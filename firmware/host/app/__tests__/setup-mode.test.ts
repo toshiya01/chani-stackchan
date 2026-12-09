@@ -45,6 +45,7 @@ function installAliases(): void {
     ['wifi-scan', 'connectivity/wifi-scan.js'],
   ])
     writeAliasPackage(appRoot, name, resolve(modulesRoot, path))
+  writeAliasPackage(modulesRoot, 'saved-wifi', resolve(modulesRoot, 'connectivity/saved-wifi.js'))
   for (const [name, path] of [
     ['settings-status', 'settings-status.js'],
     ['settings-view', '__tests__/fakes/settings-view.js'],

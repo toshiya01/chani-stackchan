@@ -7,6 +7,7 @@
   "modules": {
     "network-service": "../../network-service",
     "network-state": "../../network-state",
+    "saved-wifi": "../../saved-wifi",
     "ecma-wifi": "./fake-ecma-wifi",
     "network-power": "../../network-power",
     "wifi-power-policy": "../../wifi-power-policy"

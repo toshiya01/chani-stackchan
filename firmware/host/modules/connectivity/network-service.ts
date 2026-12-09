@@ -6,6 +6,7 @@ import {
   NetworkConnectionStateMachine,
   type NetworkConnectionState as NetworkConnectionStateValue,
 } from 'network-state'
+import { pickWiFi, type SavedWiFi } from 'saved-wifi'
 import Time from 'time'
 import Timer from 'timer'
 
@@ -25,11 +26,18 @@ export type NetworkServiceOptions = {
   connectionTimeoutMs?: number
   reconnectDelayMs?: number
   onStateChanged?: NetworkStateChanged
+  /** Other known networks; scanAndConnect joins the strongest one when `ssid` is out of range. */
+  networks?: SavedWiFi[]
+  /** Called with the credentials that actually got online. */
+  onJoined?: (ssid: string, password: string) => void
 }
 
 export class NetworkService {
   #ssid?: string
   #password?: string
+  #requested: { ssid?: string; password?: string }
+  #networks: SavedWiFi[]
+  #handleJoined: (ssid: string, password: string) => void
   #connectionTimeoutMs: number
   #reconnectDelayMs: number
   #stateMachine = new NetworkConnectionStateMachine({ maxScans: MAX_SCANS })
@@ -47,6 +55,9 @@ export class NetworkService {
   constructor(options: NetworkServiceOptions) {
     this.#ssid = options.ssid
     this.#password = options.password
+    this.#requested = { ssid: options.ssid, password: options.password }
+    this.#networks = options.networks ?? []
+    this.#handleJoined = options.onJoined ?? (() => {})
     this.#connectionTimeoutMs = options.connectionTimeoutMs ?? DEFAULT_CONNECTION_TIMEOUT_MS
     this.#reconnectDelayMs = options.reconnectDelayMs ?? DEFAULT_RECONNECT_DELAY_MS
     this.#handleStateChanged = options.onStateChanged ?? (() => {})
@@ -69,7 +80,7 @@ export class NetworkService {
   }
 
   matchesCredentials(options: { ssid?: string; password?: string }): boolean {
-    return this.#ssid === options.ssid && this.#password === options.password
+    return this.#requested.ssid === options.ssid && this.#requested.password === options.password
   }
 
   join(onConnected?: () => void, onError?: (message?: string) => void): void {
@@ -137,15 +148,28 @@ export class NetworkService {
     }
     this.#transition({ type: 'scan-started' })
     let found = false
+    const seen: Array<{ ssid: string; rssi: number }> = []
     this.#wifi.scan({
-      onFound: (item: { ssid?: string; SSID?: string }) => {
+      onFound: (item: { ssid?: string; SSID?: string; rssi?: number; RSSI?: number }) => {
         const ssid = item.ssid ?? item.SSID
-        if (ssid !== this.#ssid || found) return
+        if (found || ssid === undefined) return
+        if (ssid !== this.#ssid) {
+          seen.push({ ssid, rssi: item.rssi ?? item.RSSI ?? -100 })
+          return
+        }
         found = true
         this.connect(onConnected, onError)
       },
       onComplete: () => {
         if (found) return
+        const other = pickWiFi(this.#networks, seen)
+        if (other) {
+          trace(`Using saved Wi-Fi "${other.ssid}"\n`)
+          this.#ssid = other.ssid
+          this.#password = other.password
+          this.connect(onConnected, onError)
+          return
+        }
         const state = this.#transition({ type: 'scan-finished' })
         if (state === NetworkConnectionState.FAILED) {
           const message = `Access point "${this.#ssid}" not found`
@@ -195,7 +219,7 @@ export class NetworkService {
     const sntpHost = typeof config.sntp === 'string' ? config.sntp : undefined
     if (!sntpHost || Date.now() > 1672722071_000) {
       trace('Time·already configured, skipping\n')
-      this.#handleConnected?.()
+      this.#notifyConnected()
       return
     }
     this.#transition({ type: 'time-sync-started' })
@@ -214,11 +238,16 @@ export class NetworkService {
         Time.set(value / 1000)
         this.#clearConnectionTimeout()
         this.#transition({ type: 'time-synced' })
-        this.#handleConnected?.()
+        this.#notifyConnected()
       })
     } catch {
       this.#fail('Failed to get time')
     }
+  }
+
+  #notifyConnected(): void {
+    if (this.#ssid != null && this.#password) this.#handleJoined(this.#ssid, this.#password)
+    this.#handleConnected?.()
   }
 
   /** Invalidate the pending attempt before closing its NTP resources. */

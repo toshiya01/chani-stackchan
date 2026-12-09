@@ -131,6 +131,10 @@ async function main() {
     phase = 'network'
     const bootServices = startHostBootServices({
       wifi: {
+        // Wi-Fi for places not visited yet, from the MOD's local config (wifiNetworks: [{ ssid, password }]).
+        networks: Modules.has('mod/config')
+          ? (Modules.importNow('mod/config') as { wifiNetworks?: unknown }).wifiNetworks
+          : undefined,
         onStatusChanged: showWiFiConnectionStatus,
         promptRecoveryChoice: waitForBootWiFiRecoveryChoice,
       },

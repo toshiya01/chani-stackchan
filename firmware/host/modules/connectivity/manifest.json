@@ -40,7 +40,8 @@
     "local-peer-types": "./local-peer-types",
     "wifi-scan": "./wifi-scan",
     "wifi-scan-types": "./wifi-scan-types",
-    "stored-wifi": "./stored-wifi"
+    "stored-wifi": "./stored-wifi",
+    "saved-wifi": "./saved-wifi"
   },
   "preload": ["stk-server", "beacon-packet"],
   "ble": {

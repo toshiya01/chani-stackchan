@@ -16,6 +16,7 @@ function installBareSpecifierPackages(): void {
   })
   writeAliasPackage(modulesRoot, 'network-service', resolve(modulesRoot, 'connectivity/network-service.js'))
   writeAliasPackage(modulesRoot, 'network-state', resolve(modulesRoot, 'connectivity/network-state.js'))
+  writeAliasPackage(modulesRoot, 'saved-wifi', resolve(modulesRoot, 'connectivity/saved-wifi.js'))
   writeAliasPackage(modulesRoot, 'sntp', resolve(modulesRoot, 'connectivity/__tests__/fakes/sntp.js'), {
     hasDefaultExport: true,
   })

@@ -15,7 +15,7 @@ export default class FakeWiFi {
   static readonly connecting = 300
   static readonly connected = 400
   static readonly gotIP = 500
-  static scanResults: Array<{ ssid: string }> = []
+  static scanResults: Array<{ ssid: string; rssi?: number }> = []
   static scanCallCount = 0
 
   #onChanged?: (this: FakeWiFi, property: string) => void

@@ -262,3 +262,16 @@ test('OpenAI sessions forward transcripts to the MOD; Gemini sessions do not', a
   assert.equal(await gemini.session.start(), true)
   assert.equal(gemini.instances[0].options.onTranscript, undefined)
 })
+
+test('the session opens only after other HTTPS work (weather) has settled', async () => {
+  const gate = deferred()
+  const f = fixture({ beforeConnect: () => gate.promise })
+  const started = f.session.start()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(f.instances.length, 0)
+  assert.deepEqual(f.events, [])
+  gate.resolve()
+  assert.equal(await started, true)
+  assert.equal(f.instances.length, 1)
+})

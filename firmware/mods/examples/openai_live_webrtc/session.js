@@ -12,8 +12,10 @@ export class LiveSession {
     log,
     tools,
     onTranscript,
+    beforeConnect,
   }) {
     Object.assign(this, {
+      beforeConnect,
       Conversation,
       audio,
       networkReady,
@@ -47,6 +49,8 @@ export class LiveSession {
       const ready = await this.networkReady
       if (entry.cancelled || this.active !== entry) return false
       if (ready?.status !== 'connected') throw new Error('network unavailable')
+      await this.beforeConnect?.()
+      if (entry.cancelled || this.active !== entry) return false
       entry.releaseAudio = this.audio.acquireExclusive()
       entry.radio = this.acquireLowLatency()
       // The CoreS3 SDK amplifier has a setter but no sample-rate getter.
@@ -73,6 +77,13 @@ export class LiveSession {
             // Tools need Responses delegation, so only the OpenAI path gets them (and transcripts).
             tools: this.tools,
             onTranscript: this.onTranscript,
+            // Only the voice the server actually uses is logged, never the rest of the session.
+            onEvent: (message) => {
+              if (message.type === 'session.started')
+                this.log?.(
+                  `[openai-live] session.started voice=${message.session?.audio?.output?.voice ?? '-'} fields=${Object.keys(message.session ?? {}).join(',')}\n`,
+                )
+            },
           }
       const conversation = new this.Conversation({
         ...provider,

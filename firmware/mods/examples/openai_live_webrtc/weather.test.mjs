@@ -42,3 +42,20 @@ test('failures keep the last note, and old notes expire', async () => {
   clock += 3 * 60 * 60 * 1000
   assert.equal(weather.note(), '')
 })
+
+test('settled() waits for a fetch in flight, so a session never opens TLS beside it', async () => {
+  let release
+  const weather = createWeather({
+    fetchJson: () => new Promise((resolve) => (release = () => resolve(SAMPLE))),
+    now: () => 0,
+  })
+  await weather.settled() // nothing in flight
+  void weather.refresh()
+  let done = false
+  const waiting = weather.settled().then(() => (done = true))
+  await Promise.resolve()
+  assert.equal(done, false)
+  release()
+  await waiting
+  assert.match(weather.note(), /비/)
+})

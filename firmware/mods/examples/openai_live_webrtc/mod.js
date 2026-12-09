@@ -593,6 +593,7 @@ export function onContextCreated(robot, options) {
     Conversation,
     audio: robot.audio,
     networkReady: robot.connectivity.network?.ready,
+    beforeConnect: () => weather?.settled(),
     acquireLowLatency: () => power.acquireLowLatency(),
     amp: globalThis.amp,
     // The current local time goes into the instructions at each session start.

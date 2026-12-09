@@ -45,24 +45,28 @@ const STALE_MS = 3 * 60 * 60 * 1000 // an old forecast is worse than none
 export function createWeather({ fetchJson, now, log = () => {} }) {
   let note = ''
   let fetchedAt = -Infinity
-  let busy = false
-  return {
-    async refresh() {
-      if (busy) return
-      busy = true
-      try {
-        const next = weatherNote(await fetchJson(WEATHER_HOST, WEATHER_PATH))
-        if (next) {
-          note = next
-          fetchedAt = now()
-        }
-        log(`[openai-live] weather ${next ? 'ok' : 'empty'}\n`)
-      } catch (error) {
-        log(`[openai-live] weather failed: ${error?.message ?? error}\n`)
-      } finally {
-        busy = false
+  let inflight
+  const fetchOnce = async () => {
+    try {
+      const next = weatherNote(await fetchJson(WEATHER_HOST, WEATHER_PATH))
+      if (next) {
+        note = next
+        fetchedAt = now()
       }
+      log(`[openai-live] weather ${next ? 'ok' : 'empty'}\n`)
+    } catch (error) {
+      log(`[openai-live] weather failed: ${error?.message ?? error}\n`)
+    } finally {
+      inflight = undefined
+    }
+  }
+  return {
+    refresh() {
+      inflight ??= fetchOnce()
+      return inflight
     },
+    // Resolves once no fetch is running; a session waits on it so two TLS handshakes never overlap.
+    settled: () => inflight ?? Promise.resolve(),
     note: () => (now() - fetchedAt < STALE_MS ? note : ''),
   }
 }

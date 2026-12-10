@@ -38,3 +38,11 @@ test('a card always picks the same costume, and tapping it again takes it off', 
   const faces = new Set(['01', '02', '03'].map((uid) => cardFace(uid, 'normal')))
   assert.equal(faces.size, 3)
 })
+
+test('a costume card adds its role to the instructions, a normal face adds nothing', async () => {
+  const { CARD_ROLES, roleNote } = await import('./face-switch.js')
+  for (const name of Object.keys(CARD_ROLES)) assert.ok(roleNote(name).includes(CARD_ROLES[name]))
+  assert.equal(roleNote('normal'), '')
+  assert.equal(roleNote(undefined), '')
+  assert.equal(roleNote('toString'), '')
+})

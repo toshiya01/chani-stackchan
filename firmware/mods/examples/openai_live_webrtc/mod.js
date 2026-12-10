@@ -5,7 +5,7 @@ import Modules from 'modules'
 import Net from 'net'
 import { batteryNote, createBatteryWatch } from 'openai-live-battery'
 import { createExpressionCues, createExpressions, EXPRESSIONS } from 'openai-live-expression'
-import { cardFace, createVoiceFace, FACES } from 'openai-live-face-switch'
+import { CARD_ROLES, cardFace, createVoiceFace, FACES, roleNote } from 'openai-live-face-switch'
 import { createFaceTouch, STATUS_BAR_HEIGHT } from 'openai-live-face-touch'
 import { playRps, THROWS } from 'openai-live-games'
 import { createHands, HAND_ANIMATIONS, HAND_CUES } from 'openai-live-hands'
@@ -444,7 +444,7 @@ export function onContextCreated(robot, options) {
       execute: async ({ face }) => {
         const changed = changeFace(face)
         trace(`[openai-live] change_face ${face} ${changed ? 'ok' : 'failed'}\n`)
-        return { changed }
+        return { changed, speak_as: changed ? (CARD_ROLES[face] ?? '원래 말투로 돌아와.') : undefined }
       },
     },
     {
@@ -667,8 +667,8 @@ export function onContextCreated(robot, options) {
           robot.audio?.tone && !session?.active && void robot.audio.tone(1320, 120).catch(() => {})
           session?.say(
             name === 'normal'
-              ? '사용자가 카드를 대서 원래 얼굴로 돌아왔어. 짧게 반응해.'
-              : `사용자가 카드를 대서 ${FACE_WORDS[name]}(으)로 변신했어. 변신한 캐릭터답게 짧게 반응해.`,
+              ? '사용자가 카드를 대서 원래 얼굴로 돌아왔어. 역할 놀이는 끝났으니 원래 말투로 짧게 반응해.'
+              : `사용자가 카드를 대서 ${FACE_WORDS[name]}(으)로 변신했어. 지금부터 ${CARD_ROLES[name]} 그 역할로 짧게 반응해.`,
           )
           return true
         } catch (error) {
@@ -695,7 +695,7 @@ export function onContextCreated(robot, options) {
     settings: withTime(
       settings,
       undefined,
-      () => `${weather?.note() ?? ''}${battery ? batteryNote(battery.level()) : ''}`,
+      () => `${weather?.note() ?? ''}${battery ? batteryNote(battery.level()) : ''}${roleNote(faceName)}`,
     ),
     tools,
     onTranscript,

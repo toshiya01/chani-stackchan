@@ -45,3 +45,14 @@ export function cardFace(uidHex, current) {
   const face = COSTUMES[sum % COSTUMES.length]
   return face === current ? 'normal' : face
 }
+
+// A costume also gives a way of speaking, until the face goes back to normal.
+export const CARD_ROLES = Object.freeze({
+  dog: "강아지 역할이야. 말끝에 '멍'을 붙이고 가끔 '멍멍!' 짖어. 산책과 간식을 아주 좋아해.",
+  sunglasses: '선글라스를 낀 멋쟁이 역할이야. 여유 있고 자신만만하게, 살짝 허세를 부리며 말해.',
+  jitome: '시큰둥하고 귀찮아하는 역할이야. 심드렁하게 툴툴대지만 물어본 것은 다 대답해 줘.',
+})
+
+export function roleNote(name) {
+  return Object.hasOwn(CARD_ROLES, name) ? ` 지금은 변신한 얼굴의 역할 놀이 중이야. ${CARD_ROLES[name]}` : ''
+}

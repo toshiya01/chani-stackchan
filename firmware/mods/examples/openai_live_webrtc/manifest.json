@@ -19,6 +19,7 @@
     "openai-live-time-note": "./time-note",
     "openai-live-weather": "./weather",
     "openai-live-timers": "./timers",
+    "openai-live-routines": "./routines",
     "openai-live-battery": "./battery",
     "miniapp": "../stackchan_minigames/miniapp"
   },

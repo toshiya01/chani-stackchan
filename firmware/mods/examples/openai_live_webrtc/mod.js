@@ -12,6 +12,7 @@ import { createHeadTap } from 'openai-live-head-tap'
 import { createImuReaction, DIZZY_STEP_MS, DIZZY_STEPS } from 'openai-live-imu-reaction'
 import { createLedRing } from 'openai-live-led-ring'
 import { createConversationMotion, GESTURES } from 'openai-live-motion'
+import { createRoutines, createSpeakUp } from 'openai-live-routines'
 import { LiveSession } from 'openai-live-session'
 import { withTime } from 'openai-live-time-note'
 import { createTimers, createVoiceTimer, secondsUntil } from 'openai-live-timers'
@@ -34,6 +35,8 @@ const HEAD_LED = 'head'
 let session
 
 const WEATHER_FIRST_MS = 15000
+// A session Chani opened to say something closes when nobody answers within this.
+const SPEAK_UP_LISTEN_MS = 45000
 const WEATHER_EVERY_MS = 30 * 60 * 1000
 const FETCH_TIMEOUT_MS = 15000
 const BATTERY_EVERY_MS = 60 * 1000
@@ -300,20 +303,60 @@ export function onContextCreated(robot, options) {
       hands?.show('clap')
       flashLed(80, 60, 0, 10000)
       // The speaker belongs to the live session while one runs, so Stack-chan says it instead.
-      const said = session?.say(
-        `방금 사용자가 맞춰 둔 타이머${label ? `(${label})` : ''}가 울렸어. 지금 바로 사용자에게 시간이 됐다고 짧고 반갑게 말해.`,
-      )
-      trace(`[openai-live] timer ring${said ? ' said' : ''}\n`)
-      if (!session?.active && robot.audio?.tone) {
-        void (async () => {
+      const text = `방금 사용자가 맞춰 둔 타이머${label ? `(${label})` : ''}가 울렸어. 지금 바로 사용자에게 시간이 됐다고 짧고 반갑게 말해.`
+      void (async () => {
+        // Idle: beep first (the speaker is free), then open a session to say it.
+        if (!session?.active && robot.audio?.tone) {
           for (let i = 0; i < 3; i++) {
             await robot.audio.tone(880, 200).catch(() => {})
             await new Promise((resolve) => Timer.set(resolve, 150))
           }
-        })()
-      }
+        }
+        trace(`[openai-live] timer ring${(await speakUp?.(text)) ? ' said' : ''}\n`)
+      })()
     },
   })
+  // Daily reminders, kept in the device preferences when the host offers them.
+  const Preference = Modules.has('preference') ? Modules.importNow('preference') : undefined
+  let speakUp
+  let pendingDaily
+  const flushDaily = () => {
+    if (pendingDaily === undefined) return
+    const text = pendingDaily
+    pendingDaily = undefined
+    const began = Date.now()
+    try {
+      Preference?.set('openaiLive', 'daily', text)
+      trace(`[openai-live] daily saved ${Date.now() - began}ms\n`)
+    } catch (error) {
+      trace(`[openai-live] daily save failed: ${error?.message ?? error}\n`)
+    }
+  }
+  const routines = createRoutines({
+    read: () => {
+      try {
+        return String(Preference?.get('openaiLive', 'daily') ?? '')
+      } catch {
+        return ''
+      }
+    },
+    // A flash write can stall the live audio, so it waits until no conversation is running.
+    write: (text) => {
+      pendingDaily = text
+      if (!session?.active) flushDaily()
+    },
+    later: (fn, ms) => Timer.set(fn, ms),
+    cancel: (timer) => Timer.clear(timer),
+    now: () => new Date(),
+    fire: (message) => {
+      expressions?.show('happy')
+      flashLed(0, 60, 80, 5000)
+      void speakUp?.(
+        `매일 알림 시간이 됐어. 내용: "${message}". 지금 바로 사용자에게 이 내용을 짧고 다정하게 먼저 말해.`,
+      ).then((said) => trace(`[openai-live] daily fired${said ? ' said' : ''}\n`))
+    },
+  })
+  trace(`[openai-live] daily reminders ${routines.list().length}${Preference ? '' : ' (not saved: no preference)'}\n`)
   const onVoiceTimer = createVoiceTimer({
     add: (seconds) => trace(`[openai-live] voice timer ${seconds}s ${timers.add(seconds) ? 'ok' : 'failed'}\n`),
   })
@@ -417,6 +460,39 @@ export function onContextCreated(robot, options) {
       execute: async () => ({ cancelled: timers.cancelAll() }),
     },
     {
+      name: 'set_daily_reminder',
+      description:
+        'Save something you will say to the user at the same time every day (e.g. 매일 아침 7시에 인사해 줘, 매일 9시에 약 먹으라고 알려 줘). You speak first at that time, even when no conversation is running.',
+      parameters: {
+        type: 'object',
+        properties: {
+          at: { type: 'string', description: 'local time HH:MM, 24h' },
+          message: { type: 'string', description: 'what to tell the user, in Korean' },
+        },
+        required: ['at', 'message'],
+        additionalProperties: false,
+      },
+      execute: async ({ at, message }) => {
+        const saved = routines.add(at, message)
+        trace(`[openai-live] set_daily_reminder ${saved ? 'ok' : 'failed'}\n`)
+        return saved
+          ? { saved: true, reminders: routines.list() }
+          : { saved: false, reason: 'bad time or five already' }
+      },
+    },
+    {
+      name: 'cancel_daily_reminders',
+      description: 'Delete every daily reminder. Call it when the user says to stop the daily reminders.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+      execute: async () => ({ cancelled: routines.clear() }),
+    },
+    {
+      name: 'list_daily_reminders',
+      description: 'List the daily reminders with their times.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+      execute: async () => ({ reminders: routines.list() }),
+    },
+    {
       name: 'list_timers',
       description: 'List the timers and alarms still waiting, with seconds left.',
       parameters: { type: 'object', properties: {}, additionalProperties: false },
@@ -441,6 +517,7 @@ export function onContextCreated(robot, options) {
     onHandCue?.(fragment)
     if (onVoiceFace) onVoiceFace(fragment)
     onVoiceTimer(fragment)
+    if (fragment.role === 'user') speakUp?.heard()
   }
   let motionTimer, blinkTimer, ledTimer
   // Head ring color follows the expression, brightness follows the voice; openaiLive.ledRing:false turns it off.
@@ -607,6 +684,7 @@ export function onContextCreated(robot, options) {
     log: trace,
     onState(state) {
       const active = ['connecting', 'connected', 'closing'].includes(state)
+      if (!active) flushDaily()
       // Opt-in audio stats every 2 s (config openaiLive.diagnostics: true); read with diag_log.py
       if (settings.diagnostics && state === 'connected' && globalThis.__diagTimer === undefined) {
         globalThis.__diagTimer = Timer.repeat(() => {
@@ -694,6 +772,12 @@ export function onContextCreated(robot, options) {
       // Never log credentials, server error bodies, SDP or transcripts.
       trace(`[openai-live] ${state}\n`)
     },
+  })
+  speakUp = createSpeakUp({
+    session,
+    later: (fn, ms) => Timer.set(fn, ms),
+    now: () => Date.now(),
+    listenMs: SPEAK_UP_LISTEN_MS,
   })
   // Sakura: tap the head touch panel to start/stop the session
   // host exposes the head panel as robot.touchPanel (see default-behavior/on-context-created.ts)

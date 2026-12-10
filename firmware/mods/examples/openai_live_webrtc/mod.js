@@ -7,6 +7,7 @@ import { batteryNote, createBatteryWatch } from 'openai-live-battery'
 import { createExpressionCues, createExpressions, EXPRESSIONS } from 'openai-live-expression'
 import { cardFace, createVoiceFace, FACES } from 'openai-live-face-switch'
 import { createFaceTouch, STATUS_BAR_HEIGHT } from 'openai-live-face-touch'
+import { playRps, THROWS } from 'openai-live-games'
 import { createHands, HAND_ANIMATIONS, HAND_CUES } from 'openai-live-hands'
 import { createHeadTap } from 'openai-live-head-tap'
 import { createImuReaction, DIZZY_STEP_MS, DIZZY_STEPS } from 'openai-live-imu-reaction'
@@ -411,6 +412,23 @@ export function onContextCreated(robot, options) {
         const shown = hands.show(animation)
         trace(`[openai-live] show_hands ${animation} ${shown ? 'ok' : 'failed'}\n`)
         return { shown }
+      },
+    },
+    {
+      name: 'play_rock_paper_scissors',
+      description:
+        'Play one round of 가위바위보. Call it after the user says their throw; it throws for you at random and returns your throw (mine) and the result from your side (win, lose, draw). Say your throw and the result exactly as returned.',
+      parameters: {
+        type: 'object',
+        properties: { user: { type: 'string', enum: [...THROWS], description: "the user's throw" } },
+        required: ['user'],
+        additionalProperties: false,
+      },
+      execute: async ({ user }) => {
+        const round = playRps(user)
+        if (round) hands?.show('rock_paper_scissors')
+        trace(`[openai-live] rps ${round?.result ?? 'failed'}\n`)
+        return round ?? { error: 'user must be 가위, 바위 or 보' }
       },
     },
     faceSwitch && {

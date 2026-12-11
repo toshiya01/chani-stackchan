@@ -79,7 +79,7 @@ const COLOR_INK = '#343a31'
 const PLAYER_TEXTURE_NAMES = Object.freeze(['player-left.png', 'player-center.png', 'player-right.png'] as const)
 const ITEM_TEXTURE_NAMES = Object.freeze({
   bomb: 'bomb.png',
-  bubble: 'bubble.png',
+  bubble: 'drop-bubble.png', // not bubble.png: the host's speech balloon texture has that name
   m5stack: 'm5stack.png',
   screw: 'screw.png',
 })

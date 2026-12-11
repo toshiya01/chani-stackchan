@@ -97,7 +97,7 @@ test('start, acknowledged mute and close reuse Conversation and release only aft
   assert.equal(f.instances[0].options.model, 'gpt-live-1')
   assert.deepEqual(f.instances[0].options.delegation, {
     type: 'responses',
-    responses: { model: f.session.settings.backendModel },
+    responses: { model: f.session.settings.backendModel, tools: [{ type: 'web_search' }] },
   })
   assert.equal(await f.session.setMuted(true), true)
   const closing = f.closePending()
@@ -274,4 +274,11 @@ test('the session opens only after other HTTPS work (weather) has settled', asyn
   gate.resolve()
   assert.equal(await started, true)
   assert.equal(f.instances.length, 1)
+})
+
+test('webSearch:false leaves the server web search tool out', async () => {
+  const f = fixture()
+  f.session.settings.webSearch = false
+  assert.equal(await f.session.start(), true)
+  assert.deepEqual(f.instances[0].options.delegation.responses, { model: 'gpt-6-luna' })
 })

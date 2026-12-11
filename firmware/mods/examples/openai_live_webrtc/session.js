@@ -72,7 +72,11 @@ export class LiveSession {
             voice: this.settings.voice,
             delegation: {
               type: 'responses',
-              responses: { model: this.settings.backendModel ?? 'gpt-6-luna' },
+              responses: {
+                model: this.settings.backendModel ?? 'gpt-6-luna',
+                // The server's own web search answers questions about news and facts; webSearch:false turns it off.
+                ...(this.settings.webSearch === false ? {} : { tools: [{ type: 'web_search' }] }),
+              },
             },
             // Tools need Responses delegation, so only the OpenAI path gets them (and transcripts).
             tools: this.tools,

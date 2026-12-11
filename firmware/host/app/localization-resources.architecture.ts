@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import * as fontkit from 'fontkit'
 
-const locales = ['ja', 'en', 'zh-CN'] as const
+const locales = ['ja', 'en', 'zh-CN', 'ko'] as const
 const firmwareRoot = process.cwd()
 const catalogs = Object.fromEntries(
   locales.map((locale) => [
@@ -49,7 +49,8 @@ test('the Simplified Chinese UI font covers every localized firmware glyph', () 
   const required = new Set(
     [
       ...Array.from({ length: 95 }, (_, index) => index + 32),
-      ...locales.flatMap((locale) =>
+      // This font draws only the Simplified Chinese UI (see uiFont); English is checked too, as its fallback.
+      ...(['zh-CN', 'en'] as const).flatMap((locale) =>
         [...Object.values(catalogs[locale]).join('')].map((character) => character.codePointAt(0)),
       ),
     ].filter(
@@ -59,5 +60,16 @@ test('the Simplified Chinese UI font covers every localized firmware glyph', () 
   const missing = [...required]
     .filter((codePoint) => !supported.has(codePoint))
     .map((codePoint) => String.fromCodePoint(codePoint))
+  assert.deepEqual(missing, [])
+})
+
+test('the Korean UI font covers every Korean firmware glyph', () => {
+  const font = fontkit.openSync(
+    join(firmwareRoot, 'host', 'modules', 'ui', 'assets', 'fonts', 'StackchanKO-Medium.ttf'),
+  )
+  const supported = new Set(font.characterSet)
+  const missing = [...new Set(Object.values(catalogs.ko).join(''))]
+    .filter((character) => !/\s/u.test(character) && !supported.has(character.codePointAt(0) as number))
+    .sort()
   assert.deepEqual(missing, [])
 })

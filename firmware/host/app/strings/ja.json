@@ -92,5 +92,17 @@
   "drawer.recordAndPlay": "録音と再生",
   "drawer.color.light": "白",
   "drawer.color.dark": "黒",
-  "drawer.colorScheme": "配色"
+  "drawer.colorScheme": "配色",
+  "language.korean": "Korean",
+  "drawer.hands": "手",
+  "drawer.hands.none": "無し",
+  "drawer.hands.rockPaperScissors": "グーチョキパー",
+  "drawer.hands.clap": "拍手",
+  "drawer.hands.thinking": "考え中",
+  "launcher.title": "ミニアプリ",
+  "launcher.empty": "ミニアプリがありません",
+  "drawer.led": "LED",
+  "drawer.speak": "Speak",
+  "miniapp.sample.stackchan-jump": "ｽﾀｯｸﾁｬﾝ JUMP",
+  "miniapp.sample.stackchan-catch": "ｽﾀｯｸﾁｬﾝ CATCH"
 }

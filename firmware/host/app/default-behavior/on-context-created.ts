@@ -262,7 +262,7 @@ export const onContextCreated: NonNullable<StackchanAppBehavior['onContextCreate
   })
   robot.drawer.addDrawerButton({
     key: 'speakStackchan',
-    label: 'Speak',
+    label: localize('drawer.speak'),
     callback: async (target) => {
       closeDrawer()
       try {
@@ -275,14 +275,14 @@ export const onContextCreated: NonNullable<StackchanAppBehavior['onContextCreate
   })
   robot.drawer.addDrawerButton({
     key: 'handAnimation',
-    label: '手',
+    label: localize('drawer.hands'),
     kind: 'choice',
     value: handAnimation,
     options: [
-      { value: 'none', label: '無し' },
-      { value: 'rock-paper-scissors', label: 'グーチョキパー' },
-      { value: 'clap', label: '拍手' },
-      { value: 'thinking', label: '考え中' },
+      { value: 'none', label: localize('drawer.hands.none') },
+      { value: 'rock-paper-scissors', label: localize('drawer.hands.rockPaperScissors') },
+      { value: 'clap', label: localize('drawer.hands.clap') },
+      { value: 'thinking', label: localize('drawer.hands.thinking') },
     ],
     callback: (target, value) => {
       if (!isHandAnimationName(value)) return
@@ -490,7 +490,7 @@ export const onContextCreated: NonNullable<StackchanAppBehavior['onContextCreate
     }
     robot.drawer.addDrawerButton({
       key: 'toggleLED',
-      label: 'LED',
+      label: localize('drawer.led'),
       kind: 'toggle',
       initialState: isLighting,
       callback: toggleLED,

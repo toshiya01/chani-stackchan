@@ -1,4 +1,4 @@
-export const SUPPORTED_LOCALES = Object.freeze(['ja', 'en', 'zh-CN'] as const)
+export const SUPPORTED_LOCALES = Object.freeze(['ja', 'en', 'zh-CN', 'ko'] as const)
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number]
 export const DEFAULT_LOCALE: SupportedLocale = 'ja'
 
@@ -20,6 +20,7 @@ export function normalizeLocale(value: unknown): SupportedLocale | undefined {
   if (language === 'ja') return 'ja'
   if (language === 'en') return 'en'
   if (language === 'zh') return 'zh-CN'
+  if (language === 'ko') return 'ko'
   return undefined
 }
 

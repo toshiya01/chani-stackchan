@@ -277,6 +277,18 @@ export function onContextCreated(robot, options) {
   })
   // Daily reminders, kept in the device preferences when the host offers them.
   const Preference = Modules.has('preference') ? Modules.importNow('preference') : undefined
+  // The display language from the local config (ui.language) replaces an older saved choice once;
+  // it shows from the next start, and a later choice in the settings screen is kept.
+  try {
+    const wanted = Modules.has('mod/config') ? Modules.importNow('mod/config').ui?.language : undefined
+    if (wanted && Preference && Preference.get('openaiLive', 'language') !== wanted) {
+      Preference.set('ui', 'language', wanted)
+      Preference.set('openaiLive', 'language', wanted)
+      trace(`[openai-live] display language set to ${wanted}; restart to see it\n`)
+    }
+  } catch (error) {
+    trace(`[openai-live] display language not set: ${error?.message ?? error}\n`)
+  }
   let speakUp
   let refreshOnline
   // A flash write can stall the live audio, so saves wait until no conversation is running.
@@ -1116,9 +1128,11 @@ export function onContextCreated(robot, options) {
   }
   if (touchPanel?.subscribe) touchPanel.subscribe(onHeadTouch)
   else if (touchPanel) touchPanel.onEvent = onHeadTouch
+  // The host draws Hangul only when its display language is Korean.
+  const korean = Modules.has('localization') && Modules.importNow('localization').getLocalizationLanguage?.() === 'ko'
   drawer.addDrawerButton({
     key: SESSION,
-    label: 'OpenAI 会話',
+    label: korean ? '대화' : 'OpenAI 会話',
     kind: 'toggle',
     initialState: false,
     callback: () => {
@@ -1128,7 +1142,7 @@ export function onContextCreated(robot, options) {
   })
   drawer.addDrawerButton({
     key: MUTE,
-    label: 'マイクミュート',
+    label: korean ? '마이크 끄기' : 'マイクミュート',
     kind: 'toggle',
     initialState: false,
     callback: () => {

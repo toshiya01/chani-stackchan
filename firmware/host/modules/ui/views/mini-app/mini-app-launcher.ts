@@ -1,8 +1,17 @@
+import { localize } from 'localization'
 import { MINI_APP_BAR_HEIGHT, type RegisteredMiniApp } from 'mini-app'
 import type { Content as PiuContent } from 'piu/MC'
 import { Column, Container, Label, Scroller } from 'piu/MC'
 import { ActionButton } from 'ui-controls'
 import { uiStyles } from 'ui-theme'
+
+// A catalog entry named after the app id (miniapp.<id>) replaces the app's own title, whose
+// characters the display language's font may not have.
+export function miniAppTitle(app: { id: string; title: string }): string {
+  const key = `miniapp.${app.id}`
+  const localized = localize(key)
+  return localized === key ? app.title : localized
+}
 
 export type MiniAppLauncherData = Readonly<{
   apps: readonly RegisteredMiniApp[]
@@ -18,7 +27,7 @@ export const MiniAppLauncher = Container.template(($: MiniAppLauncherData) => {
           name: `miniApp:${app.id}`,
           icon: app.icon ?? 'play',
           appearance: 'row',
-          label: app.title,
+          label: miniAppTitle(app),
           onTap: () => $.onLaunch(app.id),
         },
         { left: 0, right: 0, height: 44 },
@@ -43,7 +52,7 @@ export const MiniAppLauncher = Container.template(($: MiniAppLauncherData) => {
             right: 12,
             top: 0,
             bottom: 0,
-            string: 'ミニアプリがありません',
+            string: localize('launcher.empty'),
             style: styles.bodyMuted,
           }),
         ]

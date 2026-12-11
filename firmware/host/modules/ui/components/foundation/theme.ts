@@ -48,7 +48,15 @@ let cached: FoundationStyles | null = null
 let cachedFont = ''
 
 export function uiFont(): string {
-  return getLocalizationLanguage() === 'zh-CN' ? 'StackchanCJK-12' : 'k8x12-12'
+  const language = getLocalizationLanguage()
+  // Korean uses its own font at twice the size: k8x12 has no Hangul and 12 px was hard to read.
+  if (language === 'ko') return 'StackchanKO-24'
+  return language === 'zh-CN' ? 'StackchanCJK-12' : 'k8x12-12'
+}
+
+// Views built for 12 px text make room when the larger Korean font is on.
+export function uiLargeText(): boolean {
+  return getLocalizationLanguage() === 'ko'
 }
 
 export function uiStyles(): FoundationStyles {

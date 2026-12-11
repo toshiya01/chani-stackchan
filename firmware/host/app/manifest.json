@@ -101,6 +101,14 @@
         "blocks": [],
         "localization": true,
         "monochrome": true
+      },
+      {
+        "source": "../modules/ui/assets/fonts/StackchanKO-Medium",
+        "name": "StackchanKO",
+        "size": 24,
+        "characters": "대화마이크끄기켜연결중음소거미니앱점프캐치채",
+        "blocks": ["Basic Latin"],
+        "localization": true
       }
     ],
     "*-alpha": [

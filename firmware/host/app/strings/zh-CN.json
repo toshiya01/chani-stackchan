@@ -92,5 +92,17 @@
   "drawer.recordAndPlay": "录音并播放",
   "drawer.color.light": "白色",
   "drawer.color.dark": "黑色",
-  "drawer.colorScheme": "配色"
+  "drawer.colorScheme": "配色",
+  "language.korean": "Korean",
+  "drawer.hands": "Hands",
+  "drawer.hands.none": "None",
+  "drawer.hands.rockPaperScissors": "Rock Paper Scissors",
+  "drawer.hands.clap": "Clap",
+  "drawer.hands.thinking": "Thinking",
+  "launcher.title": "Mini Apps",
+  "launcher.empty": "No mini apps",
+  "drawer.led": "LED",
+  "drawer.speak": "Speak",
+  "miniapp.sample.stackchan-jump": "Stack-chan JUMP",
+  "miniapp.sample.stackchan-catch": "Stack-chan CATCH"
 }

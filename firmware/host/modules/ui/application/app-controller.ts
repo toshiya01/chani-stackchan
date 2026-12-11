@@ -9,6 +9,7 @@ import {
   type FaceViewTemplateCtor,
 } from 'face-view'
 import type { HandAnimationName } from 'hands'
+import { localize } from 'localization'
 import {
   MINI_APP_BAR_HEIGHT,
   type MiniAppContext,
@@ -17,7 +18,7 @@ import {
   MiniAppRegistry,
   type MiniAppRegistryCapability,
 } from 'mini-app'
-import { createMiniAppViewport, MiniAppLauncher } from 'mini-app-launcher'
+import { createMiniAppViewport, MiniAppLauncher, miniAppTitle } from 'mini-app-launcher'
 import type {
   ApplicationDictionary,
   Application as PiuApplication,
@@ -179,7 +180,7 @@ export class AppController extends Behavior {
         token,
       }
       this.#miniAppScreen = 'app'
-      this.#setAppBarMode({ kind: 'app', title: definition.title })
+      this.#setAppBarMode({ kind: 'app', title: miniAppTitle(definition) })
       this.#viewBehavior.setMain(viewport)
       return true
     } catch (error) {
@@ -284,7 +285,7 @@ export class AppController extends Behavior {
       onLaunch: (id) => this.launchMiniApp(id),
     })
     this.#viewBehavior?.setMain(createMiniAppViewport(launcher))
-    this.#setAppBarMode({ kind: 'launcher', title: 'ミニアプリ' })
+    this.#setAppBarMode({ kind: 'launcher', title: localize('launcher.title') })
   }
 
   #onMiniAppRegistryChanged(): void {

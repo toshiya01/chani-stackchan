@@ -12,7 +12,7 @@ import {
 } from 'piu/MC'
 import Timeline from 'piu/Timeline'
 import { type IconName, IconView } from 'ui-controls'
-import { UI, uiFont, uiStyles } from 'ui-theme'
+import { UI, uiFont, uiLargeText, uiStyles } from 'ui-theme'
 
 export type { IconName } from 'ui-controls'
 
@@ -32,8 +32,11 @@ export type DrawerButtonViewSpec = {
   icon?: IconName
 }
 
-const drawerWidth = 160
-const drawerHiddenOffset = -drawerWidth - 1
+// The larger Korean text needs a wider drawer and taller rows.
+const drawerWidth = () => (uiLargeText() ? 256 : 160)
+const drawerHiddenOffset = () => -drawerWidth() - 1
+const rowHeight = () => (uiLargeText() ? 52 : 44)
+const choiceLine = () => (uiLargeText() ? 32 : 24)
 const SCROLL_THRESHOLD = 8
 
 type DrawerSkins = {
@@ -110,7 +113,7 @@ const DrawerButton = Container.template(($: DrawerButtonViewSpec) => {
       left: isToggle || (!isChoice && $.icon) ? 36 : 12,
       right: 12,
       top: isChoice ? 4 : 0,
-      height: isChoice ? 20 : undefined,
+      height: isChoice ? choiceLine() - 4 : undefined,
       bottom: isChoice ? undefined : 0,
       string: $.label ?? 'Button',
       style: skins.drawerButtonStyle,
@@ -120,7 +123,13 @@ const DrawerButton = Container.template(($: DrawerButtonViewSpec) => {
     const selected = $.options?.find((option) => option.value === $.value)
     if ($.kind === 'swatch' && selected?.color) {
       contents.push(
-        new Content(null, { left: 12, top: 27, width: 16, height: 16, skin: new Skin({ fill: selected.color }) }),
+        new Content(null, {
+          left: 12,
+          top: choiceLine() + 3,
+          width: 16,
+          height: 16,
+          skin: new Skin({ fill: selected.color }),
+        }),
       )
     }
     contents.push(
@@ -128,8 +137,8 @@ const DrawerButton = Container.template(($: DrawerButtonViewSpec) => {
         name: 'value',
         left: $.kind === 'swatch' ? 36 : 20,
         right: 12,
-        top: 24,
-        height: 24,
+        top: choiceLine(),
+        height: choiceLine(),
         string: `${selected?.label ?? ''}  >`,
         style: skins.drawerButtonStyle,
       }),
@@ -139,7 +148,7 @@ const DrawerButton = Container.template(($: DrawerButtonViewSpec) => {
     name: $.key,
     left: 0,
     right: 0,
-    height: isChoice ? 52 : 44,
+    height: isChoice ? choiceLine() * 2 + 4 : rowHeight(),
     active: true,
     skin: skins.drawerButtonSkin,
     contents,
@@ -225,7 +234,7 @@ const DrawerChoice = Container.template(($: DrawerChoiceData) => {
   return {
     left: 0,
     right: 0,
-    height: 44,
+    height: rowHeight(),
     active: true,
     skin: $.selected ? skins.drawerButtonPressedSkin : skins.drawerButtonSkin,
     contents,
@@ -257,7 +266,7 @@ const DrawerChoiceBack = Container.template(() => {
   return {
     left: 0,
     right: 0,
-    height: 44,
+    height: rowHeight(),
     active: true,
     skin: skins.drawerButtonSkin,
     contents: [new IconView({ icon: 'back', enabled: true, selected: false }, { left: 6, top: 6 })],
@@ -303,7 +312,7 @@ export const Drawer: DrawerTemplateCtor = Container.template((d: DrawerDictionar
     name: 'drawer',
     top: 0,
     bottom: 0,
-    width: drawerWidth,
+    width: drawerWidth(),
     clip: true,
     active: true,
     skin: skins.drawerSkin,
@@ -329,11 +338,11 @@ export const Drawer: DrawerTemplateCtor = Container.template((d: DrawerDictionar
       }),
     ],
     Behavior: class extends Behavior {
-      coordinates = { right: drawerHiddenOffset, width: drawerWidth, top: 0, bottom: 0 } as unknown as Coordinates
+      coordinates = { right: drawerHiddenOffset(), width: drawerWidth(), top: 0, bottom: 0 } as unknown as Coordinates
       isOpen = false
       buttonList: PiuContainer | null = null
       timeline: Timeline | null = null
-      offset = drawerHiddenOffset
+      offset = drawerHiddenOffset()
       buttons: DrawerButtonViewSpec[] = []
 
       onCreate(container: PiuContainer, data?: DrawerDictionary) {
@@ -375,7 +384,7 @@ export const Drawer: DrawerTemplateCtor = Container.template((d: DrawerDictionar
         trace(`[Drawer] setOpen ${open}\n`)
         if (this.isOpen === open && !this.timeline) return
         this.isOpen = open
-        const to = this.isOpen ? 0 : drawerHiddenOffset
+        const to = this.isOpen ? 0 : drawerHiddenOffset()
         this.startAnimation(container, to)
       }
       toggle(container: PiuContainer) {
@@ -474,6 +483,10 @@ export const Drawer: DrawerTemplateCtor = Container.template((d: DrawerDictionar
   }
 }) as unknown as DrawerTemplateCtor
 
-export const drawerConstants = { drawerWidth }
+export const drawerConstants = {
+  get drawerWidth() {
+    return drawerWidth()
+  },
+}
 
 export type { DrawerBehavior }

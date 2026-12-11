@@ -20,6 +20,7 @@
     "openai-live-weather": "./weather",
     "openai-live-timers": "./timers",
     "openai-live-games": "./games",
+    "openai-live-memory": "./memory",
     "openai-live-routines": "./routines",
     "openai-live-voice-settings": "./voice-settings",
     "openai-live-battery": "./battery",

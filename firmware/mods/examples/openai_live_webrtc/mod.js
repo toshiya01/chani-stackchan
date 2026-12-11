@@ -12,6 +12,7 @@ import { createHands, HAND_ANIMATIONS, HAND_CUES } from 'openai-live-hands'
 import { createHeadTap } from 'openai-live-head-tap'
 import { createImuReaction, DIZZY_STEP_MS, DIZZY_STEPS } from 'openai-live-imu-reaction'
 import { createLedRing } from 'openai-live-led-ring'
+import { createMemory, MAX_MEMORIES, memoryNote } from 'openai-live-memory'
 import { createConversationMotion, GESTURES } from 'openai-live-motion'
 import { createRoutines, createSpeakUp } from 'openai-live-routines'
 import { LiveSession } from 'openai-live-session'
@@ -357,6 +358,12 @@ export function onContextCreated(robot, options) {
       return undefined
     }
   }
+  // Only what the user asked to remember; the words themselves never go to the log.
+  const memory = createMemory({
+    read: () => String(readPref('memory') ?? ''),
+    write: (text) => savePref('memory', text),
+  })
+  trace(`[openai-live] memories ${memory.list().length}\n`)
   // Voice and loudness picked by talking; they win over the config.
   let picked = { voice: readPref('voice'), level: readPref('level') }
   const sound = () => chosen(picked, settings)
@@ -542,6 +549,37 @@ export function onContextCreated(robot, options) {
         return setVoice(voice)
           ? { changed: true, voice, reconnecting: true }
           : { changed: false, reason: 'unknown voice, or already that voice' }
+      },
+    },
+    {
+      name: 'remember',
+      description: `Keep one fact for later conversations, only when the user asks you to remember it (기억해, 외워 둬). Write it as one short Korean sentence that stands alone (e.g. 사용자의 생일은 3월 2일). At most ${MAX_MEMORIES}.`,
+      parameters: {
+        type: 'object',
+        properties: { fact: { type: 'string' } },
+        required: ['fact'],
+        additionalProperties: false,
+      },
+      execute: async ({ fact }) => {
+        const result = memory.add(fact)
+        trace(`[openai-live] remember ${result}\n`)
+        return { result }
+      },
+    },
+    {
+      name: 'forget',
+      description:
+        "Delete what you were asked to remember, when the user says to forget it (잊어버려). words: a few words from that fact as listed in your instructions, or 'all' for everything.",
+      parameters: {
+        type: 'object',
+        properties: { words: { type: 'string' } },
+        required: ['words'],
+        additionalProperties: false,
+      },
+      execute: async ({ words }) => {
+        const removed = memory.forget(words)
+        trace(`[openai-live] forget ${removed}\n`)
+        return { removed, left: memory.list().length }
       },
     },
     {
@@ -794,7 +832,7 @@ export function onContextCreated(robot, options) {
       Object.create(settings, { voice: { get: () => sound().voice }, volume: { get: () => sound().volume } }),
       undefined,
       () =>
-        `${weather?.note() ?? ''}${battery ? batteryNote(battery.level()) : ''}${roleNote(faceName)}${voiceNote(sound())}`,
+        `${weather?.note() ?? ''}${battery ? batteryNote(battery.level()) : ''}${roleNote(faceName)}${voiceNote(sound())}${memoryNote(memory.list())}`,
     ),
     tools,
     onTranscript,

@@ -193,7 +193,10 @@ static void worker(void *ctx)
 			}
 		}
 		/* This watchdog runs even when the JS VM aborts or blocks in IPC. */
-		if ((TickType_t)(xTaskGetTickCount() - atomic_load(&t->lastPollTick)) > pdMS_TO_TICKS(10000)) {
+		/* Load the poll tick before the clock: the other order lets a poll land between the two
+		 * reads, and the unsigned difference then wraps and fails a healthy session. */
+		TickType_t lastPoll = atomic_load(&t->lastPollTick);
+		if ((int32_t)(xTaskGetTickCount() - lastPoll) > (int32_t)pdMS_TO_TICKS(10000)) {
 			t->failureStage = "event_loop_watchdog";
 			if (t->rtc) {
 				static const char close[] = "{\"type\":\"session.close\"}";

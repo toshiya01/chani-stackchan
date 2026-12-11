@@ -226,7 +226,8 @@ static void worker(void *ctx)
 	if ((err = esp_websocket_client_start(t->ws))) { fail(t, err, "websocket_start"); goto done; }
 	atomic_store(&t->lastPollTick, xTaskGetTickCount());
 	while (!atomic_load(&t->stopping) && !atomic_load(&t->failure)) {
-		if ((TickType_t)(xTaskGetTickCount() - atomic_load(&t->lastPollTick)) > pdMS_TO_TICKS(10000)) {
+		TickType_t lastPoll = atomic_load(&t->lastPollTick);
+		if ((int32_t)(xTaskGetTickCount() - lastPoll) > (int32_t)pdMS_TO_TICKS(10000)) {
 			fail(t, ESP_ERR_TIMEOUT, "event_loop_watchdog"); break;
 		}
 		GeminiEvent cmd;

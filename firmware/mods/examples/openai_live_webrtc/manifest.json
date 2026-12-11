@@ -23,6 +23,7 @@
     "openai-live-memory": "./memory",
     "openai-live-calendar": "./calendar",
     "openai-live-https-json": "./https-json",
+    "openai-live-proximity": "./proximity",
     "openai-live-routines": "./routines",
     "openai-live-vision": "./vision",
     "openai-live-todos": "./todos",

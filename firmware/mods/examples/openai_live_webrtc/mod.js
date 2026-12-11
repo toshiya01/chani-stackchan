@@ -16,6 +16,7 @@ import { createImuReaction, DIZZY_STEP_MS, DIZZY_STEPS } from 'openai-live-imu-r
 import { createLedRing } from 'openai-live-led-ring'
 import { createMemory, MAX_MEMORIES, memoryNote } from 'openai-live-memory'
 import { createConversationMotion, GESTURES } from 'openai-live-motion'
+import { createProximity } from 'openai-live-proximity'
 import { createRoutines, createSpeakUp } from 'openai-live-routines'
 import { LiveSession } from 'openai-live-session'
 import { withTime } from 'openai-live-time-note'
@@ -61,6 +62,7 @@ const CALENDAR_FRESH_MS = 10 * 60 * 1000
 const WEATHER_EVERY_MS = 30 * 60 * 1000
 const BATTERY_EVERY_MS = 60 * 1000
 const RFID_POLL_MS = 1000
+const PROXIMITY_POLL_MS = 300
 const CARD_LOOK_DELAYS_MS = [300, 700, 1000] // after a head press in a session
 const CARD_TAP_MS = 3000 // a head tap this soon after a card is the card being placed
 const FACE_WORDS = { dog: '강아지', sunglasses: '선글라스 쓴 얼굴', jitome: '게슴츠레한 눈' }
@@ -917,6 +919,43 @@ export function onContextCreated(robot, options) {
       trace('[openai-live] rfid ready\n')
     } catch (error) {
       trace(`[openai-live] rfid start failed: ${error?.message ?? error}\n`)
+    }
+  }
+  // Front proximity sensor: Stack-chan perks up when a hand or face comes close. Sampled only
+  // while idle (synchronous I2C stutters live audio); openaiLive.proximity:false turns it off.
+  const Proximity = globalThis.device?.sensor?.Proximity
+  if (Proximity && settings.proximity !== false) {
+    try {
+      const sensor = new Proximity({})
+      const onProximity = createProximity({
+        now: () => Date.now(),
+        react: () => {
+          trace('[openai-live] proximity near\n')
+          expressions?.show('happy')
+          flashLed(60, 30, 90, 3000)
+          // Two rising notes, like "oh, hi".
+          if (robot.audio?.tone)
+            void robot.audio
+              .tone(1319, 110)
+              .then(() => robot.audio.tone(1760, 160))
+              .catch(() => {})
+        },
+      })
+      let debugTicks = 0
+      Timer.repeat(() => {
+        if (session?.active) return
+        try {
+          const value = sensor.sample()?.proximity?.distance
+          // openaiLive.proximityDebug: true logs a raw reading about every second, to pick the thresholds.
+          if (settings.proximityDebug && ++debugTicks % 3 === 0) trace(`[openai-live] proximity raw=${value}\n`)
+          onProximity(value)
+        } catch (error) {
+          trace(`[openai-live] proximity error: ${error?.message ?? error}\n`)
+        }
+      }, PROXIMITY_POLL_MS)
+      trace('[openai-live] proximity ready\n')
+    } catch (error) {
+      trace(`[openai-live] proximity start failed: ${error?.message ?? error}\n`)
     }
   }
   session = new LiveSession({

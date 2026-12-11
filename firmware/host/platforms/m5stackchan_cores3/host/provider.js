@@ -19,6 +19,7 @@
  */
 
 import Touch from 'M5StackCoreS3Touch'
+import Proximity from 'embedded:sensor/AmbientLight-Proximity/LTR553ALS'
 import RFID from 'embedded:sensor/RFID/ST25R3916'
 import TouchPanel from 'embedded:sensor/Touch/Si12T'
 import device from 'sdk-board-provider'
@@ -62,6 +63,17 @@ device.sensor.RFID = class {
     return new RFID({
       ...options,
       sensor: { ...device.i2c.internal, io: device.io.SMBus, address: 0x50, hz: 400_000 },
+    })
+  }
+}
+
+// Optional: the front proximity / ambient light sensor, created only when a MOD asks for it.
+device.sensor.Proximity = class {
+  constructor(options) {
+    // biome-ignore lint/correctness/noConstructorReturn: Moddable providers return peripheral instances.
+    return new Proximity({
+      ...options,
+      sensor: { ...device.i2c.internal, io: device.io.SMBus, address: 0x23, hz: 400_000 },
     })
   }
 }

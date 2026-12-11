@@ -104,5 +104,18 @@
   "drawer.led": "머리 불빛",
   "drawer.speak": "말하기 시험",
   "miniapp.sample.stackchan-jump": "채니 점프",
-  "miniapp.sample.stackchan-catch": "채니 캐치"
+  "miniapp.sample.stackchan-catch": "채니 캐치",
+  "balloon.hello": "안녕, 나는 채니야",
+  "balloon.cameraStarting": "카메라 켜는 중...",
+  "balloon.cameraUnavailable": "카메라를 못 써요",
+  "balloon.cameraError": "카메라 오류",
+  "balloon.moving": "움직이는 중...",
+  "balloon.servoError": "고개 모터 오류",
+  "balloon.playingTone": "소리 내는 중...",
+  "balloon.toneComplete": "소리 끝",
+  "balloon.toneError": "소리 오류",
+  "balloon.recording": "녹음 중...",
+  "balloon.recordFailed": "녹음 실패",
+  "balloon.playing": "재생 중...",
+  "balloon.audioError": "소리 오류"
 }

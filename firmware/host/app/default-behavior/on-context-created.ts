@@ -253,7 +253,9 @@ export const onContextCreated: NonNullable<StackchanAppBehavior['onContextCreate
     callback: (target) => {
       speechVisible = !speechVisible
       if (speechVisible) {
-        target.showBalloon('Hello from Stack-chan')
+        target.showBalloon(localize('balloon.hello'))
+        // The wider Korean drawer covers the balloon, so get out of its way.
+        closeDrawer()
       } else {
         target.hideBalloon()
       }
@@ -324,7 +326,7 @@ export const onContextCreated: NonNullable<StackchanAppBehavior['onContextCreate
         }, CAMERA_PREVIEW_STOP_DELAY_MS)
       })
     try {
-      target.showBalloon('starting camera...')
+      target.showBalloon(localize('balloon.cameraStarting'))
       await target.camera.start({
         width: CAMERA_PREVIEW_CAPTURE_WIDTH,
         height: CAMERA_PREVIEW_CAPTURE_HEIGHT,
@@ -337,7 +339,7 @@ export const onContextCreated: NonNullable<StackchanAppBehavior['onContextCreate
       })
       if (!frame) {
         trace('[CameraPreview] capture returned no frame\n')
-        target.showBalloon('camera unavailable')
+        target.showBalloon(localize('balloon.cameraUnavailable'))
         return
       }
       previewFrame = prepareCameraPreviewFrame(frame)
@@ -360,7 +362,7 @@ export const onContextCreated: NonNullable<StackchanAppBehavior['onContextCreate
     } catch (error) {
       trace(`[CameraPreview] error ${errorMessage(error)}\n`)
       try {
-        target.showBalloon('camera error')
+        target.showBalloon(localize('balloon.cameraError'))
       } catch (balloonError) {
         trace(`[CameraPreview] error balloon failed ${errorMessage(balloonError)}\n`)
       }
@@ -435,7 +437,7 @@ export const onContextCreated: NonNullable<StackchanAppBehavior['onContextCreate
       isFollowing = false
       robot.lookAway()
       robot.drawer.setDrawerButtonState('toggleLookAround', false)
-      robot.showBalloon('moving...')
+      robot.showBalloon(localize('balloon.moving'))
       await robot.setTorque(true)
       for (const rotation of rotations) {
         await robot.setPose(poseForRotation(rotation))
@@ -444,14 +446,14 @@ export const onContextCreated: NonNullable<StackchanAppBehavior['onContextCreate
     } catch (error) {
       failed = true
       trace(`[ServoTest] motion error ${errorMessage(error)}\n`)
-      robot.showBalloon('servo error')
+      robot.showBalloon(localize('balloon.servoError'))
     } finally {
       try {
         await robot.setTorque(false)
       } catch (error) {
         failed = true
         trace(`[ServoTest] torque release error ${errorMessage(error)}\n`)
-        robot.showBalloon('servo error')
+        robot.showBalloon(localize('balloon.servoError'))
       }
       isMoving = false
       if (failed) {
@@ -509,15 +511,15 @@ export const onContextCreated: NonNullable<StackchanAppBehavior['onContextCreate
   const runPlayTone = async () => {
     if (isAudioTesting) return
     isAudioTesting = true
-    robot.showBalloon('playing tone...')
+    robot.showBalloon(localize('balloon.playingTone'))
     try {
       trace('[AudioTest] playTone start\n')
       await robot.tone(880, 400, 0.35)
       trace('[AudioTest] playTone complete\n')
-      robot.showBalloon('tone complete')
+      robot.showBalloon(localize('balloon.toneComplete'))
     } catch (error) {
       trace(`[AudioTest] playTone error ${errorMessage(error)}\n`)
-      robot.showBalloon('tone error')
+      robot.showBalloon(localize('balloon.toneError'))
     } finally {
       isAudioTesting = false
       hideBalloonLater()
@@ -526,24 +528,24 @@ export const onContextCreated: NonNullable<StackchanAppBehavior['onContextCreate
   const runRecordPlayback = async () => {
     if (isAudioTesting) return
     isAudioTesting = true
-    robot.showBalloon('recording...')
+    robot.showBalloon(localize('balloon.recording'))
     try {
       trace(`[AudioTest] record start duration=${RECORD_PLAYBACK_DURATION_MS}\n`)
       const buffer = await robot.record(RECORD_PLAYBACK_DURATION_MS)
       trace(`[AudioTest] record complete bytes=${buffer.byteLength}\n`)
       if (buffer.byteLength === 0) {
-        robot.showBalloon('record failed')
+        robot.showBalloon(localize('balloon.recordFailed'))
         return
       }
 
       trace('[AudioTest] playback start\n')
-      robot.showBalloon('playing...')
+      robot.showBalloon(localize('balloon.playing'))
       const played = await robot.playAudio(buffer)
       trace(`[AudioTest] playback complete played=${played}\n`)
       robot.showBalloon(played ? 'playback complete' : `recorded ${buffer.byteLength} bytes`)
     } catch (error) {
       trace(`[AudioTest] record playback error ${errorMessage(error)}\n`)
-      robot.showBalloon('audio error')
+      robot.showBalloon(localize('balloon.audioError'))
     } finally {
       isAudioTesting = false
       hideBalloonLater(1200)

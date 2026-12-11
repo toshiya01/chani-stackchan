@@ -104,5 +104,18 @@
   "drawer.led": "LED",
   "drawer.speak": "Speak",
   "miniapp.sample.stackchan-jump": "Stack-chan JUMP",
-  "miniapp.sample.stackchan-catch": "Stack-chan CATCH"
+  "miniapp.sample.stackchan-catch": "Stack-chan CATCH",
+  "balloon.hello": "Hello from Stack-chan",
+  "balloon.cameraStarting": "starting camera...",
+  "balloon.cameraUnavailable": "camera unavailable",
+  "balloon.cameraError": "camera error",
+  "balloon.moving": "moving...",
+  "balloon.servoError": "servo error",
+  "balloon.playingTone": "playing tone...",
+  "balloon.toneComplete": "tone complete",
+  "balloon.toneError": "tone error",
+  "balloon.recording": "recording...",
+  "balloon.recordFailed": "record failed",
+  "balloon.playing": "playing...",
+  "balloon.audioError": "audio error"
 }

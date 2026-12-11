@@ -35,6 +35,7 @@ export type DrawerButtonViewSpec = {
 // The larger Korean text needs a wider drawer and taller rows.
 const drawerWidth = () => (uiLargeText() ? 256 : 160)
 const drawerHiddenOffset = () => -drawerWidth() - 1
+const TAP_REPEAT_MS = 800
 const rowHeight = () => (uiLargeText() ? 52 : 44)
 const choiceLine = () => (uiLargeText() ? 32 : 24)
 const SCROLL_THRESHOLD = 8
@@ -160,6 +161,7 @@ const DrawerButton = Container.template(($: DrawerButtonViewSpec) => {
       startX = 0
       startY = 0
       moved = false
+      endedAt = -Infinity
       onCreate(content: PiuContainer, data: DrawerButtonViewSpec) {
         this.action = data.key
         this.kind = data.kind
@@ -189,6 +191,10 @@ const DrawerButton = Container.template(($: DrawerButtonViewSpec) => {
       }
       onTouchEnded(content: PiuContainer) {
         content.skin = skins.drawerButtonSkin
+        // Seen on the device: one tap often ends twice 0.5 s apart, which turned a toggle on and off again.
+        const now = Date.now()
+        if (now - this.endedAt < TAP_REPEAT_MS) return
+        this.endedAt = now
         if (!this.moved && this.action) {
           trace(`[DrawerButton] onTouchEnded action=${this.action}\n`)
           if (this.kind === 'choice' || this.kind === 'swatch') {

@@ -16,6 +16,7 @@ import {
   Text,
   Texture,
 } from 'piu/MC'
+import { uiFont } from 'ui-theme'
 
 let bubbleTexture: PiuTexture | null = null
 let bubbleSkinCache: Map<string, PiuSkin> | null = null
@@ -140,7 +141,8 @@ function getBubbleSkin(color: number, tail: SpeechBalloonTail): PiuSkin {
 }
 
 export const SpeechBalloon = Container.template((opts: BalloonOptions = {}) => {
-  const o = { ...defaultOptions, ...opts }
+  // The UI font follows the display language (Korean needs its own, larger font).
+  const o = { ...defaultOptions, font: uiFont(), ...opts }
   const paddingX = resolveDimension(opts.paddingX ?? opts.padding, defaultOptions.paddingX)
   const paddingY = resolveDimension(opts.paddingY ?? opts.padding, defaultOptions.paddingY)
   const minHeight = resolveDimension(opts.minHeight, defaultOptions.minHeight)

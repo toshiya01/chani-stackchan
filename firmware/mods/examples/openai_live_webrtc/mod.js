@@ -21,6 +21,7 @@ import { LiveSession } from 'openai-live-session'
 import { withTime } from 'openai-live-time-note'
 import { createTimers, createVoiceTimer, secondsUntil } from 'openai-live-timers'
 import { createTodos, MAX_TODOS, todoNote } from 'openai-live-todos'
+import { createVision } from 'openai-live-vision'
 import { createVoiceGesture } from 'openai-live-voice-gesture'
 import {
   chosen,
@@ -53,6 +54,9 @@ const SPEAK_UP_LISTEN_MS = 45000
 const RECONNECT_MS = 3000
 const SPOKEN_MS = 10000
 const CALENDAR_SAVE_MS = 2000
+const CAMERA_WARMUP_FRAMES = 8
+const CAMERA_WARMUP_MS = 150
+const CAMERA_EXPOSURE = 2
 const CALENDAR_FRESH_MS = 10 * 60 * 1000
 const WEATHER_EVERY_MS = 30 * 60 * 1000
 const BATTERY_EVERY_MS = 60 * 1000
@@ -338,30 +342,76 @@ export function onContextCreated(robot, options) {
   // can only be sent while no conversation is on. One reconnect at a time; asking again moves the timer.
   let reconnectTimer
   let reconnecting = false
-  const reconnectSoon = () => {
+  let reconnectJobs = []
+  // job (optional) runs between the two sessions and resolves what Stack-chan should then say.
+  const reconnectSoon = (job) => {
+    if (job) reconnectJobs = [...reconnectJobs, job]
     if (reconnectTimer !== undefined) Timer.clear(reconnectTimer)
     reconnectTimer = Timer.set(async () => {
       reconnectTimer = undefined
       // No other request may start in the gap between the two sessions.
       reconnecting = true
-      let waiting = 0
+      const notes = []
       let connected = false
       try {
         await session.stop()
-        waiting = calendar?.pending() ?? 0
-        if (waiting) await calendar.refresh()
+        if (calendar?.pending()) {
+          await calendar.refresh()
+          notes.push(
+            calendar.pending()
+              ? '방금 부탁받은 일정을 캘린더에 넣지 못했어. 대화가 끝나면 다시 해 보겠다고 짧게 말해.'
+              : '방금 부탁받은 일정을 구글 캘린더에 넣었어. 넣었다고 짧게 알려 줘.',
+          )
+        }
+        const jobs = reconnectJobs
+        reconnectJobs = []
+        for (const run of jobs) notes.push(await run())
         connected = await session.start()
       } finally {
         reconnecting = false
       }
-      if (!connected || !waiting) return
-      session.say(
-        calendar.pending()
-          ? '방금 부탁받은 일정을 캘린더에 넣지 못했어. 대화가 끝나면 다시 해 보겠다고 짧게 말해.'
-          : '방금 부탁받은 일정을 구글 캘린더에 넣었어. 넣었다고 짧게 알려 줘.',
-      )
+      if (connected && notes.length) session.say(notes.join(' '))
     }, RECONNECT_MS)
   }
+  // Looking through the camera, when the host has the camera and its JPEG encoder.
+  const cameraJpeg = Modules.has('camera-jpeg') ? Modules.importNow('camera-jpeg') : undefined
+  const Base64 = Modules.has('base64') ? Modules.importNow('base64') : undefined
+  const look =
+    settings.camera !== false && cameraJpeg && Base64 && robot.camera?.available !== false
+      ? createVision({
+          capture: async (options) => {
+            await robot.camera.start(options)
+            // Rooms are dimmer than the sensor expects.
+            cameraJpeg.setExposure(CAMERA_EXPOSURE)
+            // The first frames after power-up come before the exposure settles; drop them.
+            for (let i = 0; i < CAMERA_WARMUP_FRAMES; i++) {
+              ;(await robot.camera.capture(options))?.close?.()
+              await new Promise((resolve) => Timer.set(resolve, CAMERA_WARMUP_MS))
+            }
+            const frame = await robot.camera.capture(options)
+            const release = async () => {
+              frame?.close?.()
+              await robot.camera.stop()
+            }
+            if (!frame) await release()
+            return frame && { ...frame, close: () => void release().catch(() => {}) }
+          },
+          encode: cameraJpeg.toJpeg,
+          base64: (buffer) => {
+            const text = Base64.encode(buffer)
+            // openaiLive.cameraDebug: true writes the photo to the serial log, to check it on the Mac.
+            if (settings.cameraDebug) {
+              trace('[jpeg] begin\n')
+              for (let i = 0; i < text.length; i += 96) trace(`[jpeg] ${text.slice(i, i + 96)}\n`)
+              trace('[jpeg] end\n')
+            }
+            return text
+          },
+          request: fetchJson,
+          settings,
+          log: trace,
+        })
+      : undefined
   const setVoice = (voice) => {
     if (!Object.hasOwn(VOICES, voice) || voice === sound().voice) return false
     picked = { ...picked, voice }
@@ -606,6 +656,27 @@ export function onContextCreated(robot, options) {
         if (result === 'queued') reconnectSoon()
         trace(`[openai-live] add_calendar_event ${result}\n`)
         return { result }
+      },
+    },
+    look && {
+      name: 'look',
+      description:
+        'Look through your camera and find out what is in front of you (이거 뭐야?, 뭐가 보여?, 내가 뭐 들고 있게?). The conversation reconnects a few seconds later with what you saw, so first tell the user you will take a look. question: what the user wants to know, in Korean.',
+      parameters: {
+        type: 'object',
+        properties: { question: { type: 'string' } },
+        required: ['question'],
+        additionalProperties: false,
+      },
+      execute: async ({ question }) => {
+        trace('[openai-live] look asked\n')
+        reconnectSoon(async () => {
+          const seen = await look(question)
+          return seen
+            ? `방금 카메라로 봤어. 본 것: "${seen}" 이걸 네 말투로 사용자에게 말해 줘.`
+            : '방금 카메라로 보려고 했는데 잘 안 보였어. 다시 보여 달라고 짧게 말해.'
+        })
+        return { looking: true }
       },
     },
     {

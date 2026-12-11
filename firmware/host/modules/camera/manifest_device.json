@@ -1,11 +1,12 @@
 {
-  "preload": ["embedded:io/image/in/camera"],
+  "preload": ["embedded:io/image/in/camera", "camera-jpeg"],
   "modules": {
     "*": "$(MODDABLE)/modules/embedded/common/builtinCommon",
     "camera-capture-options": "./device/capture-options",
     "camera-initial-frame": "./device/initial-frame",
     "embedded:io/image/in/camera": "$(MODDABLE)/modules/embedded/io/image/in/camera/esp32/camera",
-    "camera-preview": "./device/camera-preview"
+    "camera-preview": "./device/camera-preview",
+    "camera-jpeg": "./device/camera-jpeg"
   },
   "dependencies": [
     {

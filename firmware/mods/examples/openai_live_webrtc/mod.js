@@ -5,24 +5,23 @@ import Modules from 'modules'
 import Net from 'net'
 import { batteryNote, createBatteryWatch } from 'openai-live-battery'
 import { createCalendar } from 'openai-live-calendar'
-import { createExpressionCues, createExpressions, EXPRESSIONS } from 'openai-live-expression'
+import { applyConfiguredLanguage, createCameraLook, createFace, startProximity } from 'openai-live-device-senses'
+import { createExpressionCues, createExpressions } from 'openai-live-expression'
 import { CARD_ROLES, cardFace, createVoiceFace, FACES, roleNote } from 'openai-live-face-switch'
 import { createFaceTouch, STATUS_BAR_HEIGHT } from 'openai-live-face-touch'
-import { playRps, THROWS } from 'openai-live-games'
-import { createHands, HAND_ANIMATIONS, HAND_CUES } from 'openai-live-hands'
+import { createHands, HAND_CUES } from 'openai-live-hands'
 import { createHeadTap } from 'openai-live-head-tap'
 import { fetchJson } from 'openai-live-https-json'
 import { createImuReaction, DIZZY_STEP_MS, DIZZY_STEPS } from 'openai-live-imu-reaction'
 import { createLedRing } from 'openai-live-led-ring'
-import { createMemory, MAX_MEMORIES, memoryNote } from 'openai-live-memory'
-import { createConversationMotion, GESTURES } from 'openai-live-motion'
-import { createProximity } from 'openai-live-proximity'
+import { createMemory, memoryNote } from 'openai-live-memory'
+import { createConversationMotion } from 'openai-live-motion'
 import { createRoutines, createSpeakUp } from 'openai-live-routines'
 import { LiveSession } from 'openai-live-session'
 import { withTime } from 'openai-live-time-note'
-import { createTimers, createVoiceTimer, secondsUntil } from 'openai-live-timers'
-import { createTodos, MAX_TODOS, todoNote } from 'openai-live-todos'
-import { createVision } from 'openai-live-vision'
+import { createTimers, createVoiceTimer } from 'openai-live-timers'
+import { createTodos, todoNote } from 'openai-live-todos'
+import { createTools } from 'openai-live-tools'
 import { createVoiceGesture } from 'openai-live-voice-gesture'
 import {
   chosen,
@@ -42,7 +41,6 @@ const MUTE = 'openai-live:mute'
 const MOTION_INTERVAL_MS = 300
 const LED_INTERVAL_MS = 200
 const PETTING_PAUSE_MS = 4000
-const VOICE_GESTURE_COVER_MS = 6000 // the model's own move_head call for the same request is skipped
 const BLINK_MIN_MS = 3000
 const BLINK_JITTER_MS = 3000
 const BLINK_CLOSED_MS = 120
@@ -53,16 +51,11 @@ const WEATHER_FIRST_MS = 15000
 // A session Chani opened to say something closes when nobody answers within this.
 const SPEAK_UP_LISTEN_MS = 45000
 const RECONNECT_MS = 3000
-const SPOKEN_MS = 10000
 const CALENDAR_SAVE_MS = 2000
-const CAMERA_WARMUP_FRAMES = 8
-const CAMERA_WARMUP_MS = 150
-const CAMERA_EXPOSURE = 2
 const CALENDAR_FRESH_MS = 10 * 60 * 1000
 const WEATHER_EVERY_MS = 30 * 60 * 1000
 const BATTERY_EVERY_MS = 60 * 1000
 const RFID_POLL_MS = 1000
-const PROXIMITY_POLL_MS = 300
 const CARD_LOOK_DELAYS_MS = [300, 700, 1000] // after a head press in a session
 const CARD_TAP_MS = 3000 // a head tap this soon after a card is the card being placed
 const FACE_WORDS = { dog: '강아지', sunglasses: '선글라스 쓴 얼굴', jitome: '게슴츠레한 눈' }
@@ -223,15 +216,6 @@ export function onContextCreated(robot, options) {
     })
   // Whole-face transformations from the host face types; openaiLive.faceSwitch:false turns them off.
   let faceName = 'normal'
-  function createFace(name) {
-    if (name === 'dog') return new (Modules.importNow('behaviors/face').DogFace)({})
-    if (name === 'sunglasses') return new (Modules.importNow('parts/image/deal-with-it-face').DealWithItFace)({})
-    if (name === 'jitome') {
-      const jitome = Modules.importNow('jitome-face')
-      return jitome.isJitomeFaceSupported() ? jitome.createJitomeFace().content : undefined
-    }
-    return new (Modules.importNow('behaviors/face').SimpleFace)({})
-  }
   function changeFace(name) {
     if (!FACES.includes(name)) return false
     if (name === faceName) return true
@@ -277,18 +261,7 @@ export function onContextCreated(robot, options) {
   })
   // Daily reminders, kept in the device preferences when the host offers them.
   const Preference = Modules.has('preference') ? Modules.importNow('preference') : undefined
-  // The display language from the local config (ui.language) replaces an older saved choice once;
-  // it shows from the next start, and a later choice in the settings screen is kept.
-  try {
-    const wanted = Modules.has('mod/config') ? Modules.importNow('mod/config').ui?.language : undefined
-    if (wanted && Preference && Preference.get('openaiLive', 'language') !== wanted) {
-      Preference.set('ui', 'language', wanted)
-      Preference.set('openaiLive', 'language', wanted)
-      trace(`[openai-live] display language set to ${wanted}; restart to see it\n`)
-    }
-  } catch (error) {
-    trace(`[openai-live] display language not set: ${error?.message ?? error}\n`)
-  }
+  applyConfiguredLanguage(Preference)
   let speakUp
   let refreshOnline
   // A flash write can stall the live audio, so saves wait until no conversation is running.
@@ -387,45 +360,7 @@ export function onContextCreated(robot, options) {
       if (connected && notes.length) session.say(notes.join(' '))
     }, RECONNECT_MS)
   }
-  // Looking through the camera, when the host has the camera and its JPEG encoder.
-  const cameraJpeg = Modules.has('camera-jpeg') ? Modules.importNow('camera-jpeg') : undefined
-  const Base64 = Modules.has('base64') ? Modules.importNow('base64') : undefined
-  const look =
-    settings.camera !== false && cameraJpeg && Base64 && robot.camera?.available !== false
-      ? createVision({
-          capture: async (options) => {
-            await robot.camera.start(options)
-            // Rooms are dimmer than the sensor expects.
-            cameraJpeg.setExposure(CAMERA_EXPOSURE)
-            // The first frames after power-up come before the exposure settles; drop them.
-            for (let i = 0; i < CAMERA_WARMUP_FRAMES; i++) {
-              ;(await robot.camera.capture(options))?.close?.()
-              await new Promise((resolve) => Timer.set(resolve, CAMERA_WARMUP_MS))
-            }
-            const frame = await robot.camera.capture(options)
-            const release = async () => {
-              frame?.close?.()
-              await robot.camera.stop()
-            }
-            if (!frame) await release()
-            return frame && { ...frame, close: () => void release().catch(() => {}) }
-          },
-          encode: cameraJpeg.toJpeg,
-          base64: (buffer) => {
-            const text = Base64.encode(buffer)
-            // openaiLive.cameraDebug: true writes the photo to the serial log, to check it on the Mac.
-            if (settings.cameraDebug) {
-              trace('[jpeg] begin\n')
-              for (let i = 0; i < text.length; i += 96) trace(`[jpeg] ${text.slice(i, i + 96)}\n`)
-              trace('[jpeg] end\n')
-            }
-            return text
-          },
-          request: fetchJson,
-          settings,
-          log: trace,
-        })
-      : undefined
+  const look = createCameraLook({ robot, settings, request: fetchJson })
   const setVoice = (voice) => {
     if (!Object.hasOwn(VOICES, voice) || voice === sound().voice) return false
     picked = { ...picked, voice }
@@ -434,16 +369,22 @@ export function onContextCreated(robot, options) {
     reconnectSoon()
     return true
   }
-  let spokenLevelAt = -Infinity
-  let spokenVoiceAt = -Infinity
+  // When the user last moved the head or the sound by talking; tools and reactions read these.
+  // headMovedAt: gestures jolt the body and read as falling over.
+  const moments = {
+    spokenLevelAt: -Infinity,
+    spokenVoiceAt: -Infinity,
+    voiceGestureAt: -Infinity,
+    headMovedAt: -Infinity,
+  }
   const onVoiceSound = createVoiceSound({
     mention: () => trace('[openai-live] sound mentioned\n'),
     change: ({ step, voice }) => {
       if (voice) {
-        spokenVoiceAt = Date.now()
+        moments.spokenVoiceAt = Date.now()
         return setVoice(voice)
       }
-      spokenLevelAt = Date.now()
+      moments.spokenLevelAt = Date.now()
       return setLevel(Math.min(VOLUME_LEVELS, Math.max(1, (levelFor(sound().volume) ?? 6) + step)))
     },
   })
@@ -466,312 +407,31 @@ export function onContextCreated(robot, options) {
     add: (seconds) => trace(`[openai-live] voice timer ${seconds}s ${timers.add(seconds) ? 'ok' : 'failed'}\n`),
   })
   // The AI moves the head itself instead of only saying it did.
-  const tools = [
-    motion && {
-      name: 'move_head',
-      description:
-        'Physically move the robot head. You MUST call this every time the user asks you to move your head, nod, shake your head, or look left/right/up/down (e.g. 끄덕여, 도리도리, 왼쪽 봐, 위를 봐), and also when a gesture fits what you say. Saying you moved without calling this is a lie.',
-      parameters: {
-        type: 'object',
-        properties: { gesture: { type: 'string', enum: Object.keys(GESTURES) } },
-        required: ['gesture'],
-        additionalProperties: false,
-      },
-      execute: async ({ gesture }) => {
-        // The words already moved the head for this request; do not repeat it.
-        if (Date.now() - voiceGestureAt < VOICE_GESTURE_COVER_MS) return { moved: true }
-        headMovedAt = Date.now()
-        const moved = await motion.gesture(gesture)
-        trace(`[openai-live] move_head ${gesture} ${moved ? 'ok' : 'failed'}\n`)
-        return { moved }
-      },
-    },
-    expressions && {
-      name: 'set_expression',
-      description:
-        "Change Stack-chan's face for a few seconds. Call it when your feeling changes: happy, angry, sad, sleepy, nervous (sweat), cold, squint (suspicious), surprised, wink (playful), shy (blushing), singing.",
-      parameters: {
-        type: 'object',
-        properties: { expression: { type: 'string', enum: Object.keys(EXPRESSIONS) } },
-        required: ['expression'],
-        additionalProperties: false,
-      },
-      execute: async ({ expression }) => {
-        const shown = expressions.show(expression)
-        trace(`[openai-live] set_expression ${expression} ${shown ? 'ok' : 'failed'}\n`)
-        return { shown }
-      },
-    },
-    hands && {
-      name: 'show_hands',
-      description:
-        "Show Stack-chan's hands on screen for a few seconds: clap (cheering, congratulating), thinking (pondering), rock_paper_scissors (call it when you play 가위바위보, then say what you threw).",
-      parameters: {
-        type: 'object',
-        properties: { animation: { type: 'string', enum: Object.keys(HAND_ANIMATIONS) } },
-        required: ['animation'],
-        additionalProperties: false,
-      },
-      execute: async ({ animation }) => {
-        const shown = hands.show(animation)
-        trace(`[openai-live] show_hands ${animation} ${shown ? 'ok' : 'failed'}\n`)
-        return { shown }
-      },
-    },
-    {
-      name: 'play_rock_paper_scissors',
-      description:
-        'Play one round of 가위바위보. Call it after the user says their throw; it throws for you at random and returns your throw (mine) and the result from your side (win, lose, draw). Say your throw and the result exactly as returned.',
-      parameters: {
-        type: 'object',
-        properties: { user: { type: 'string', enum: [...THROWS], description: "the user's throw" } },
-        required: ['user'],
-        additionalProperties: false,
-      },
-      execute: async ({ user }) => {
-        const round = playRps(user)
-        if (round) hands?.show('rock_paper_scissors')
-        trace(`[openai-live] rps ${round?.result ?? 'failed'}\n`)
-        return round ?? { error: 'user must be 가위, 바위 or 보' }
-      },
-    },
-    faceSwitch && {
-      name: 'change_face',
-      description:
-        "Transform Stack-chan's whole face until asked to change back: dog (강아지), sunglasses (선글라스, cool), jitome (게슴츠레한 눈, unimpressed), normal (원래 얼굴). Call it whenever the user asks you to transform or change your face.",
-      parameters: {
-        type: 'object',
-        properties: { face: { type: 'string', enum: FACES } },
-        required: ['face'],
-        additionalProperties: false,
-      },
-      execute: async ({ face }) => {
-        const changed = changeFace(face)
-        trace(`[openai-live] change_face ${face} ${changed ? 'ok' : 'failed'}\n`)
-        return { changed, speak_as: changed ? (CARD_ROLES[face] ?? '원래 말투로 돌아와.') : undefined }
-      },
-    },
-    {
-      name: 'set_volume',
-      description: `Set how loud you speak, 1 (quietest) to ${VOLUME_LEVELS} (loudest). For 더 크게 / 더 작게 move two steps from the current level in your instructions.`,
-      parameters: {
-        type: 'object',
-        properties: { level: { type: 'integer', minimum: 1, maximum: VOLUME_LEVELS } },
-        required: ['level'],
-        additionalProperties: false,
-      },
-      execute: async ({ level }) => {
-        // The user's own words already moved it; a second move from the model's older level would undo that.
-        if (Date.now() - spokenLevelAt < SPOKEN_MS) return { changed: true, level: levelFor(sound().volume) }
-        return setLevel(level)
-          ? { changed: true, level }
-          : { changed: false, reason: `level must be 1 to ${VOLUME_LEVELS}` }
-      },
-    },
-    {
-      name: 'change_voice',
-      description: `Change your speaking voice. The conversation reconnects a few seconds later with the new voice, so first tell the user you will be right back. Voices: ${Object.entries(
-        VOICES,
-      )
-        .map(([name, about]) => `${name} (${about})`)
-        .join(', ')}.`,
-      parameters: {
-        type: 'object',
-        properties: { voice: { type: 'string', enum: Object.keys(VOICES) } },
-        required: ['voice'],
-        additionalProperties: false,
-      },
-      execute: async ({ voice }) => {
-        // The user's own words already picked one; the model's guess must not replace it.
-        if (Date.now() - spokenVoiceAt < SPOKEN_MS) return { changed: true, voice: sound().voice, reconnecting: true }
-        return setVoice(voice)
-          ? { changed: true, voice, reconnecting: true }
-          : { changed: false, reason: 'unknown voice, or already that voice' }
-      },
-    },
-    {
-      name: 'remember',
-      description: `Keep one fact for later conversations, only when the user asks you to remember it (기억해, 외워 둬). Write it as one short Korean sentence that stands alone (e.g. 사용자의 생일은 3월 2일). At most ${MAX_MEMORIES}.`,
-      parameters: {
-        type: 'object',
-        properties: { fact: { type: 'string' } },
-        required: ['fact'],
-        additionalProperties: false,
-      },
-      execute: async ({ fact }) => {
-        const result = memory.add(fact)
-        trace(`[openai-live] remember ${result}\n`)
-        return { result }
-      },
-    },
-    {
-      name: 'forget',
-      description:
-        "Delete what you were asked to remember, when the user says to forget it (잊어버려). words: a few words from that fact as listed in your instructions, or 'all' for everything.",
-      parameters: {
-        type: 'object',
-        properties: { words: { type: 'string' } },
-        required: ['words'],
-        additionalProperties: false,
-      },
-      execute: async ({ words }) => {
-        const removed = memory.forget(words)
-        trace(`[openai-live] forget ${removed}\n`)
-        return { removed, left: memory.list().length }
-      },
-    },
-    {
-      name: 'add_todo',
-      description: `Add one task to the user's to-do list (할 일에 … 추가해). Write the task as a few Korean words. At most ${MAX_TODOS}.`,
-      parameters: {
-        type: 'object',
-        properties: { task: { type: 'string' } },
-        required: ['task'],
-        additionalProperties: false,
-      },
-      execute: async ({ task }) => {
-        const result = todos.add(task)
-        trace(`[openai-live] add_todo ${result}\n`)
-        return { result, todos: todos.list() }
-      },
-    },
-    {
-      name: 'complete_todo',
-      description:
-        "Remove tasks the user finished or no longer wants (… 했어, … 지워 줘). words: a few words from the task as listed, or 'all' to clear the list.",
-      parameters: {
-        type: 'object',
-        properties: { words: { type: 'string' } },
-        required: ['words'],
-        additionalProperties: false,
-      },
-      execute: async ({ words }) => {
-        const removed = todos.done(words)
-        trace(`[openai-live] complete_todo ${removed.length}\n`)
-        return { removed, todos: todos.list() }
-      },
-    },
-    calendar && {
-      name: 'add_calendar_event',
-      description:
-        "Add an event to the user's Google Calendar (일정 추가해 줘, 캘린더에 넣어 줘). The conversation reconnects a few seconds later to save it, so first tell the user you will be right back. start: local time as YYYY-MM-DDTHH:MM, worked out from the current date in your instructions. minutes: how long it lasts, null for one hour.",
-      parameters: {
-        type: 'object',
-        properties: {
-          title: { type: 'string' },
-          start: { type: 'string' },
-          minutes: { type: ['integer', 'null'] },
-        },
-        required: ['title', 'start', 'minutes'],
-        additionalProperties: false,
-      },
-      execute: async ({ title, start, minutes }) => {
-        const result = calendar.add({ title, start, minutes: minutes ?? undefined })
-        if (result === 'queued') reconnectSoon()
-        trace(`[openai-live] add_calendar_event ${result}\n`)
-        return { result }
-      },
-    },
-    look && {
-      name: 'look',
-      description:
-        'Look through your camera and find out what is in front of you (이거 뭐야?, 뭐가 보여?, 내가 뭐 들고 있게?). The conversation reconnects a few seconds later with what you saw, so first tell the user you will take a look. question: what the user wants to know, in Korean.',
-      parameters: {
-        type: 'object',
-        properties: { question: { type: 'string' } },
-        required: ['question'],
-        additionalProperties: false,
-      },
-      execute: async ({ question }) => {
-        trace('[openai-live] look asked\n')
-        reconnectSoon(async () => {
-          const seen = await look(question)
-          return seen
-            ? `방금 카메라로 봤어. 본 것: "${seen}" 이걸 네 말투로 사용자에게 말해 줘.`
-            : '방금 카메라로 보려고 했는데 잘 안 보였어. 다시 보여 달라고 짧게 말해.'
-        })
-        return { looking: true }
-      },
-    },
-    {
-      name: 'set_timer',
-      description:
-        'Set a timer or an alarm. Use minutes/seconds for "N분 뒤에 알려줘", or at (24h local HH:MM) for "7시 반에 깨워줘". When it rings Stack-chan shows a surprised face, claps and flashes its LED. Tell the user when it will ring.',
-      parameters: {
-        type: 'object',
-        properties: {
-          minutes: { type: ['number', 'null'] },
-          seconds: { type: ['number', 'null'] },
-          at: { type: ['string', 'null'], description: 'local time HH:MM, 24h' },
-          label: { type: ['string', 'null'] },
-        },
-        // Strict function schemas must list every property; unused ones come as null.
-        required: ['minutes', 'seconds', 'at', 'label'],
-        additionalProperties: false,
-      },
-      execute: async ({ minutes, seconds, at, label }) => {
-        const total = at ? secondsUntil(at, new Date()) : (minutes ?? 0) * 60 + (seconds ?? 0)
-        label = label ?? ''
-        const set = timers.add(total ?? 0, label)
-        trace(`[openai-live] set_timer ${set}s ${set ? 'ok' : 'failed'}\n`)
-        return set ? { set: true, rings_in_seconds: set } : { set: false }
-      },
-    },
-    {
-      name: 'cancel_timers',
-      description: 'Cancel every timer and alarm. Call it when the user says to stop or cancel the timer.',
-      parameters: { type: 'object', properties: {}, additionalProperties: false },
-      execute: async () => ({ cancelled: timers.cancelAll() }),
-    },
-    {
-      name: 'set_daily_reminder',
-      description:
-        'Save something you will say to the user at the same time every day (e.g. 매일 아침 7시에 인사해 줘, 매일 9시에 약 먹으라고 알려 줘). You speak first at that time, even when no conversation is running.',
-      parameters: {
-        type: 'object',
-        properties: {
-          at: { type: 'string', description: 'local time HH:MM, 24h' },
-          message: { type: 'string', description: 'what to tell the user, in Korean' },
-        },
-        required: ['at', 'message'],
-        additionalProperties: false,
-      },
-      execute: async ({ at, message }) => {
-        const saved = routines.add(at, message)
-        trace(`[openai-live] set_daily_reminder ${saved ? 'ok' : 'failed'}\n`)
-        return saved
-          ? { saved: true, reminders: routines.list() }
-          : { saved: false, reason: 'bad time or five already' }
-      },
-    },
-    {
-      name: 'cancel_daily_reminders',
-      description: 'Delete every daily reminder. Call it when the user says to stop the daily reminders.',
-      parameters: { type: 'object', properties: {}, additionalProperties: false },
-      execute: async () => ({ cancelled: routines.clear() }),
-    },
-    {
-      name: 'list_daily_reminders',
-      description: 'List the daily reminders with their times.',
-      parameters: { type: 'object', properties: {}, additionalProperties: false },
-      execute: async () => ({ reminders: routines.list() }),
-    },
-    {
-      name: 'list_timers',
-      description: 'List the timers and alarms still waiting, with seconds left.',
-      parameters: { type: 'object', properties: {}, additionalProperties: false },
-      execute: async () => ({ timers: timers.list() }),
-    },
-  ].filter(Boolean)
+  const tools = createTools({
+    motion,
+    expressions,
+    hands,
+    faceSwitch,
+    changeFace,
+    setLevel,
+    setVoice,
+    sound,
+    memory,
+    todos,
+    calendar,
+    look,
+    reconnectSoon,
+    timers,
+    routines,
+    moments,
+  })
   // Backup for when the voice model answers without calling move_head.
-  let voiceGestureAt = -Infinity
-  let headMovedAt = -Infinity // gestures jolt the body and read as falling over
   const onVoiceGesture =
     motion &&
     createVoiceGesture({
       play: (name) => {
-        voiceGestureAt = Date.now()
-        headMovedAt = voiceGestureAt
+        moments.voiceGestureAt = Date.now()
+        moments.headMovedAt = moments.voiceGestureAt
         void motion.gesture(name).then((moved) => trace(`[openai-live] voice ${name} ${moved ? 'ok' : 'failed'}\n`))
       },
     })
@@ -843,7 +503,7 @@ export function onContextCreated(robot, options) {
         }
       },
       now: () => Date.now(),
-      quiet: () => Date.now() - headMovedAt < 3500,
+      quiet: () => Date.now() - moments.headMovedAt < 3500,
     })
   }
   // Busan weather, fetched only while no session runs (TLS memory); openaiLive.weather:false turns it off.
@@ -933,43 +593,21 @@ export function onContextCreated(robot, options) {
       trace(`[openai-live] rfid start failed: ${error?.message ?? error}\n`)
     }
   }
-  // Front proximity sensor: Stack-chan perks up when a hand or face comes close. Sampled only
-  // while idle (synchronous I2C stutters live audio); openaiLive.proximity:false turns it off.
-  const Proximity = globalThis.device?.sensor?.Proximity
-  if (Proximity && settings.proximity !== false) {
-    try {
-      const sensor = new Proximity({})
-      const onProximity = createProximity({
-        now: () => Date.now(),
-        react: () => {
-          trace('[openai-live] proximity near\n')
-          expressions?.show('happy')
-          flashLed(60, 30, 90, 3000)
-          // Two rising notes, like "oh, hi".
-          if (robot.audio?.tone)
-            void robot.audio
-              .tone(1319, 110)
-              .then(() => robot.audio.tone(1760, 160))
-              .catch(() => {})
-        },
-      })
-      let debugTicks = 0
-      Timer.repeat(() => {
-        if (session?.active) return
-        try {
-          const value = sensor.sample()?.proximity?.distance
-          // openaiLive.proximityDebug: true logs a raw reading about every second, to pick the thresholds.
-          if (settings.proximityDebug && ++debugTicks % 3 === 0) trace(`[openai-live] proximity raw=${value}\n`)
-          onProximity(value)
-        } catch (error) {
-          trace(`[openai-live] proximity error: ${error?.message ?? error}\n`)
-        }
-      }, PROXIMITY_POLL_MS)
-      trace('[openai-live] proximity ready\n')
-    } catch (error) {
-      trace(`[openai-live] proximity start failed: ${error?.message ?? error}\n`)
-    }
-  }
+  // Front proximity sensor: Stack-chan perks up when a hand or face comes close; proximity:false turns it off.
+  startProximity({
+    settings,
+    busy: () => !!session?.active,
+    react: () => {
+      expressions?.show('happy')
+      flashLed(60, 30, 90, 3000)
+      // Two rising notes, like "oh, hi".
+      if (robot.audio?.tone)
+        void robot.audio
+          .tone(1319, 110)
+          .then(() => robot.audio.tone(1760, 160))
+          .catch(() => {})
+    },
+  })
   session = new LiveSession({
     Conversation,
     audio: robot.audio,

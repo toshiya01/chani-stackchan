@@ -25,6 +25,8 @@
     "openai-live-https-json": "./https-json",
     "openai-live-proximity": "./proximity",
     "openai-live-routines": "./routines",
+    "openai-live-device-senses": "./device-senses",
+    "openai-live-tools": "./tools",
     "openai-live-vision": "./vision",
     "openai-live-todos": "./todos",
     "openai-live-voice-settings": "./voice-settings",

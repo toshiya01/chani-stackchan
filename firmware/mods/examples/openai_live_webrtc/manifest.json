@@ -21,7 +21,10 @@
     "openai-live-timers": "./timers",
     "openai-live-games": "./games",
     "openai-live-memory": "./memory",
+    "openai-live-calendar": "./calendar",
+    "openai-live-https-json": "./https-json",
     "openai-live-routines": "./routines",
+    "openai-live-todos": "./todos",
     "openai-live-voice-settings": "./voice-settings",
     "openai-live-battery": "./battery",
     "miniapp": "../stackchan_minigames/miniapp"

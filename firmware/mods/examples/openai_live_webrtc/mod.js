@@ -4,12 +4,14 @@ import { Emotion } from 'face-state'
 import Modules from 'modules'
 import Net from 'net'
 import { batteryNote, createBatteryWatch } from 'openai-live-battery'
+import { createCalendar } from 'openai-live-calendar'
 import { createExpressionCues, createExpressions, EXPRESSIONS } from 'openai-live-expression'
 import { CARD_ROLES, cardFace, createVoiceFace, FACES, roleNote } from 'openai-live-face-switch'
 import { createFaceTouch, STATUS_BAR_HEIGHT } from 'openai-live-face-touch'
 import { playRps, THROWS } from 'openai-live-games'
 import { createHands, HAND_ANIMATIONS, HAND_CUES } from 'openai-live-hands'
 import { createHeadTap } from 'openai-live-head-tap'
+import { fetchJson } from 'openai-live-https-json'
 import { createImuReaction, DIZZY_STEP_MS, DIZZY_STEPS } from 'openai-live-imu-reaction'
 import { createLedRing } from 'openai-live-led-ring'
 import { createMemory, MAX_MEMORIES, memoryNote } from 'openai-live-memory'
@@ -18,6 +20,7 @@ import { createRoutines, createSpeakUp } from 'openai-live-routines'
 import { LiveSession } from 'openai-live-session'
 import { withTime } from 'openai-live-time-note'
 import { createTimers, createVoiceTimer, secondsUntil } from 'openai-live-timers'
+import { createTodos, MAX_TODOS, todoNote } from 'openai-live-todos'
 import { createVoiceGesture } from 'openai-live-voice-gesture'
 import {
   chosen,
@@ -30,7 +33,6 @@ import {
 } from 'openai-live-voice-settings'
 import { createWeather } from 'openai-live-weather'
 import { Content } from 'piu/MC'
-import TextDecoder from 'text/decoder'
 import Timer from 'timer'
 
 const SESSION = 'openai-live:session'
@@ -48,78 +50,16 @@ let session
 const WEATHER_FIRST_MS = 15000
 // A session Chani opened to say something closes when nobody answers within this.
 const SPEAK_UP_LISTEN_MS = 45000
-const VOICE_RESTART_MS = 5000
+const RECONNECT_MS = 3000
 const SPOKEN_MS = 10000
+const CALENDAR_SAVE_MS = 2000
+const CALENDAR_FRESH_MS = 10 * 60 * 1000
 const WEATHER_EVERY_MS = 30 * 60 * 1000
-const FETCH_TIMEOUT_MS = 15000
 const BATTERY_EVERY_MS = 60 * 1000
 const RFID_POLL_MS = 1000
 const CARD_LOOK_DELAYS_MS = [300, 700, 1000] // after a head press in a session
 const CARD_TAP_MS = 3000 // a head tap this soon after a card is the card being placed
 const FACE_WORDS = { dog: '강아지', sunglasses: '선글라스 쓴 얼굴', jitome: '게슴츠레한 눈' }
-
-// One small HTTPS GET with the host's ECMA-419 client; resolves the parsed JSON body.
-function fetchJson(host, path) {
-  return new Promise((resolve, reject) => {
-    const provider = globalThis.device?.network?.https?.client
-    if (!provider) {
-      reject(new Error('no https client'))
-      return
-    }
-    const chunks = []
-    let client
-    let settled = false
-    const finish = (error, value) => {
-      if (settled) return
-      settled = true
-      Timer.clear(timer)
-      try {
-        client?.close()
-      } catch {
-        // Already closed.
-      }
-      if (error) reject(error)
-      else resolve(value)
-    }
-    const timer = Timer.set(() => finish(new Error('timeout')), FETCH_TIMEOUT_MS)
-    try {
-      client = new provider.io({
-        ...provider,
-        host,
-        port: 443,
-        onError: (error) => finish(error ?? new Error('connection failed')),
-      })
-      client.request({
-        path,
-        headers: new Map([
-          ['accept-encoding', 'identity'],
-          ['connection', 'close'],
-        ]),
-        onHeaders(status) {
-          if (status !== 200) finish(new Error(`HTTP ${status}`))
-        },
-        onReadable(count) {
-          chunks.push(this.read(count))
-        },
-        onDone(error) {
-          if (error) {
-            finish(error)
-            return
-          }
-          try {
-            const decoder = new TextDecoder()
-            const text = chunks.map((chunk) => decoder.decode(chunk, { stream: true })).join('') + decoder.decode()
-            finish(undefined, JSON.parse(text))
-          } catch (parseError) {
-            finish(parseError)
-          }
-        },
-      })
-    } catch (error) {
-      finish(error)
-    }
-  })
-}
 
 export function onContextCreated(robot, options) {
   // A MOD's onContextCreated replaces the host default; run it first so petting,
@@ -332,6 +272,7 @@ export function onContextCreated(robot, options) {
   // Daily reminders, kept in the device preferences when the host offers them.
   const Preference = Modules.has('preference') ? Modules.importNow('preference') : undefined
   let speakUp
+  let refreshOnline
   // A flash write can stall the live audio, so saves wait until no conversation is running.
   let pendingPrefs = {}
   const flushPrefs = () => {
@@ -364,6 +305,18 @@ export function onContextCreated(robot, options) {
     write: (text) => savePref('memory', text),
   })
   trace(`[openai-live] memories ${memory.list().length}\n`)
+  const todos = createTodos({ read: () => String(readPref('todos') ?? ''), write: (text) => savePref('todos', text) })
+  trace(`[openai-live] todos ${todos.list().length}\n`)
+  // Google Calendar, only when the local manifest holds the OAuth client and refresh token.
+  const calendar = settings.googleCalendar?.refreshToken
+    ? createCalendar({
+        request: fetchJson,
+        config: settings.googleCalendar,
+        now: () => Date.now(),
+        sleep: (ms) => new Promise((resolve) => Timer.set(resolve, ms)),
+        log: trace,
+      })
+    : undefined
   // Voice and loudness picked by talking; they win over the config.
   let picked = { voice: readPref('voice'), level: readPref('level') }
   const sound = () => chosen(picked, settings)
@@ -381,19 +334,40 @@ export function onContextCreated(robot, options) {
     return true
   }
   // A voice belongs to its session: let the answer finish, then reconnect.
-  let voiceRestart
+  // Lets the answer finish, then reconnects: a new voice needs a new session, and a calendar event
+  // can only be sent while no conversation is on. One reconnect at a time; asking again moves the timer.
+  let reconnectTimer
+  let reconnecting = false
+  const reconnectSoon = () => {
+    if (reconnectTimer !== undefined) Timer.clear(reconnectTimer)
+    reconnectTimer = Timer.set(async () => {
+      reconnectTimer = undefined
+      // No other request may start in the gap between the two sessions.
+      reconnecting = true
+      let waiting = 0
+      let connected = false
+      try {
+        await session.stop()
+        waiting = calendar?.pending() ?? 0
+        if (waiting) await calendar.refresh()
+        connected = await session.start()
+      } finally {
+        reconnecting = false
+      }
+      if (!connected || !waiting) return
+      session.say(
+        calendar.pending()
+          ? '방금 부탁받은 일정을 캘린더에 넣지 못했어. 대화가 끝나면 다시 해 보겠다고 짧게 말해.'
+          : '방금 부탁받은 일정을 구글 캘린더에 넣었어. 넣었다고 짧게 알려 줘.',
+      )
+    }, RECONNECT_MS)
+  }
   const setVoice = (voice) => {
     if (!Object.hasOwn(VOICES, voice) || voice === sound().voice) return false
     picked = { ...picked, voice }
     savePref('voice', voice)
     trace(`[openai-live] voice ${voice}\n`)
-    // One reconnect at a time: a second change before it only moves the timer.
-    if (voiceRestart !== undefined) Timer.clear(voiceRestart)
-    voiceRestart = Timer.set(async () => {
-      voiceRestart = undefined
-      await session.stop()
-      await session.start()
-    }, VOICE_RESTART_MS)
+    reconnectSoon()
     return true
   }
   let spokenLevelAt = -Infinity
@@ -583,6 +557,58 @@ export function onContextCreated(robot, options) {
       },
     },
     {
+      name: 'add_todo',
+      description: `Add one task to the user's to-do list (할 일에 … 추가해). Write the task as a few Korean words. At most ${MAX_TODOS}.`,
+      parameters: {
+        type: 'object',
+        properties: { task: { type: 'string' } },
+        required: ['task'],
+        additionalProperties: false,
+      },
+      execute: async ({ task }) => {
+        const result = todos.add(task)
+        trace(`[openai-live] add_todo ${result}\n`)
+        return { result, todos: todos.list() }
+      },
+    },
+    {
+      name: 'complete_todo',
+      description:
+        "Remove tasks the user finished or no longer wants (… 했어, … 지워 줘). words: a few words from the task as listed, or 'all' to clear the list.",
+      parameters: {
+        type: 'object',
+        properties: { words: { type: 'string' } },
+        required: ['words'],
+        additionalProperties: false,
+      },
+      execute: async ({ words }) => {
+        const removed = todos.done(words)
+        trace(`[openai-live] complete_todo ${removed.length}\n`)
+        return { removed, todos: todos.list() }
+      },
+    },
+    calendar && {
+      name: 'add_calendar_event',
+      description:
+        "Add an event to the user's Google Calendar (일정 추가해 줘, 캘린더에 넣어 줘). The conversation reconnects a few seconds later to save it, so first tell the user you will be right back. start: local time as YYYY-MM-DDTHH:MM, worked out from the current date in your instructions. minutes: how long it lasts, null for one hour.",
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          start: { type: 'string' },
+          minutes: { type: ['integer', 'null'] },
+        },
+        required: ['title', 'start', 'minutes'],
+        additionalProperties: false,
+      },
+      execute: async ({ title, start, minutes }) => {
+        const result = calendar.add({ title, start, minutes: minutes ?? undefined })
+        if (result === 'queued') reconnectSoon()
+        trace(`[openai-live] add_calendar_event ${result}\n`)
+        return { result }
+      },
+    },
+    {
       name: 'set_timer',
       description:
         'Set a timer or an alarm. Use minutes/seconds for "N분 뒤에 알려줘", or at (24h local HH:MM) for "7시 반에 깨워줘". When it rings Stack-chan shows a surprised face, claps and flashes its LED. Tell the user when it will ring.',
@@ -738,15 +764,17 @@ export function onContextCreated(robot, options) {
   // Busan weather, fetched only while no session runs (TLS memory); openaiLive.weather:false turns it off.
   const weather =
     settings.weather === false ? undefined : createWeather({ fetchJson, now: () => Date.now(), log: trace })
-  if (weather) {
-    const refreshWeather = () => {
-      if (!session?.active) void weather.refresh()
-    }
-    Timer.set(() => {
-      refreshWeather()
-      Timer.repeat(refreshWeather, WEATHER_EVERY_MS)
-    }, WEATHER_FIRST_MS)
+  // One request at a time, and none while a conversation is on.
+  refreshOnline = async () => {
+    if (session?.active || reconnecting) return
+    await weather?.refresh()
+    if (!session?.active && !reconnecting) await calendar?.refresh()
   }
+  if (weather || calendar)
+    Timer.set(() => {
+      void refreshOnline()
+      Timer.repeat(() => void refreshOnline(), WEATHER_EVERY_MS)
+    }, WEATHER_FIRST_MS)
   // Low battery: sleepy face and red LED; Stack-chan asks for a charge (or beeps low when idle).
   const readBattery = Modules.has('battery-status') ? Modules.importNow('battery-status') : undefined
   const battery =
@@ -824,7 +852,13 @@ export function onContextCreated(robot, options) {
     Conversation,
     audio: robot.audio,
     networkReady: robot.connectivity.network?.ready,
-    beforeConnect: () => weather?.settled(),
+    // Seen on the device: a conversation started right after boot knew no events, because the
+    // first read had not run yet. An old or missing read is redone here, before live audio starts.
+    beforeConnect: async () => {
+      await weather?.settled()
+      await calendar?.settled()
+      if (calendar && calendar.age() > CALENDAR_FRESH_MS) await calendar.refresh()
+    },
     acquireLowLatency: () => power.acquireLowLatency(),
     amp: globalThis.amp,
     // The current local time goes into the instructions at each session start.
@@ -832,7 +866,7 @@ export function onContextCreated(robot, options) {
       Object.create(settings, { voice: { get: () => sound().voice }, volume: { get: () => sound().volume } }),
       undefined,
       () =>
-        `${weather?.note() ?? ''}${battery ? batteryNote(battery.level()) : ''}${roleNote(faceName)}${voiceNote(sound())}${memoryNote(memory.list())}`,
+        `${weather?.note() ?? ''}${battery ? batteryNote(battery.level()) : ''}${roleNote(faceName)}${voiceNote(sound())}${memoryNote(memory.list())}${todoNote(todos.list())}${calendar?.note() ?? ''}`,
     ),
     tools,
     onTranscript,
@@ -840,6 +874,8 @@ export function onContextCreated(robot, options) {
     onState(state) {
       const active = ['connecting', 'connected', 'closing'].includes(state)
       if (!active) flushPrefs()
+      // Events asked for during the conversation go to the calendar now.
+      if (!active && !reconnecting && calendar?.pending()) Timer.set(() => void refreshOnline?.(), CALENDAR_SAVE_MS)
       // Opt-in audio stats every 2 s (config openaiLive.diagnostics: true); read with diag_log.py
       if (settings.diagnostics && state === 'connected' && globalThis.__diagTimer === undefined) {
         globalThis.__diagTimer = Timer.repeat(() => {

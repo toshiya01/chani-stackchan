@@ -53,18 +53,53 @@ test('speaking nods up and down and sways visibly but within limits', async () =
   }
 })
 
+test('a long answer nods once every few seconds, not on every tick', async () => {
+  const f = fixture()
+  for (let i = 0; i < 40; i++) {
+    await f.motion.tick(speaking) // 12 s of speech
+    f.advance(300)
+  }
+  const pitches = f.moves.map((m) => m.p.toFixed(3))
+  const nods = pitches.filter((p, i) => p !== pitches[i - 1] && Number(p) < BASE.p).length
+  assert.equal(nods, 4)
+})
+
 test('listening turns to the listen pose and holds it between syllables', async () => {
   const f = fixture()
+  await f.motion.tick(quiet) // settles at the base pose
+  f.advance(1000)
+  await f.motion.tick(listening)
+  assert.equal(f.moves.length, 1) // one loud tick is not a voice yet
+  f.advance(300)
   await f.motion.tick(listening)
   f.advance(300)
   await f.motion.tick(quiet) // short pause inside the user's sentence
   assert.deepEqual(
-    f.moves.map(({ y, p }) => ({ y, p })),
-    [{ y: LISTEN.y, p: LISTEN.p }],
+    f.moves.map(({ p }) => p),
+    [BASE.p, LISTEN.p],
   )
   f.advance(1000)
   await f.motion.tick(quiet)
   assert.deepEqual(f.moves.at(-1).p, BASE.p)
+})
+
+// Seen on the device: with nobody talking the head kept swinging, each move's noise reading as a voice.
+test('the noise of its own move does not turn the head to listen', async () => {
+  const f = fixture()
+  await f.motion.tick(speaking) // a nod: the servos just moved
+  for (let i = 0; i < 2; i++) {
+    f.advance(300)
+    await f.motion.tick(listening)
+  }
+  assert.ok(
+    f.moves.every((m) => m.p !== LISTEN.p),
+    'still not listening 600 ms after the move',
+  )
+  for (let i = 0; i < 3; i++) {
+    f.advance(300)
+    await f.motion.tick(listening) // a real voice keeps going
+  }
+  assert.equal(f.moves.at(-1).p, LISTEN.p)
 })
 
 test('pause suppresses motion and re-enables torque afterwards', async () => {

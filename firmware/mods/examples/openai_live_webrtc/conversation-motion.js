@@ -25,11 +25,18 @@ const SPEAK_TAIL_MS = 300 // outputIdleMs below this still counts as speaking
 const LISTEN_IDLE_MS = 500 // speaker must be quiet this long (mic sees echo before)
 const LISTEN_LEVEL = 400 // raw mic level of a nearby voice; room noise is ~20-150
 const LISTEN_HOLD_MS = 800 // keep listening through gaps between syllables
+// The servos are loud enough at the mic to read as a voice, which made the head swing between
+// BASE and LISTEN on its own: the mic is ignored right after a move, and a voice must last two ticks.
+const MOVE_DEAF_MS = 900
+const LISTEN_TICKS = 2
 const NOD_MIN = 0.1
 const NOD_RANGE = 0.08 // nods lift up to BASE.p - 0.18; the floor is only 5 degrees below BASE
 const NOD_FULL_LEVEL = 2000
-const SWAY = 0.18
-const SWAY_PERIOD_MS = 1500
+// The user found a nod on every tick too busy: one nod every few seconds, with a slow small sway.
+const NOD_EVERY_MS = 3000
+const NOD_UP_MS = 450
+const SWAY = 0.08
+const SWAY_PERIOD_MS = 3000
 const MIN_STEP = 0.01
 const STEP_SEC = 0.3
 const GESTURE_STEP_SEC = 0.4
@@ -45,8 +52,10 @@ export function classify({ referenceLevel = 0, outputIdleMs = 10000, micLevel = 
 // move() resolves when the command is sent, not when the servo arrives; sleep(ms) waits.
 export function createConversationMotion({ move, setTorque, now, sleep, log = () => {} }) {
   let last
-  let nodUp = false
+  let nodAt = -Infinity
   let listenedAt = -Infinity
+  let movedAt = -Infinity
+  let voiceTicks = 0
   let pausedUntil = -Infinity
   let torqueOn = false
   let busy = false
@@ -56,11 +65,17 @@ export function createConversationMotion({ move, setTorque, now, sleep, log = ()
 
   function target(levels, t) {
     let mode = classify(levels)
+    if (mode === 'listening' && last !== LISTEN) {
+      // Not yet turned to the user: make sure it is a voice and not our own motors.
+      voiceTicks = t - movedAt < MOVE_DEAF_MS ? 0 : voiceTicks + 1
+      if (voiceTicks < LISTEN_TICKS) mode = 'idle'
+    } else if (mode !== 'listening') voiceTicks = 0
     if (mode === 'listening') listenedAt = t
     else if (mode === 'idle' && t - listenedAt < LISTEN_HOLD_MS) mode = 'listening'
     if (mode === 'listening') return LISTEN
     if (mode === 'idle') return BASE
-    nodUp = !nodUp
+    if (t - nodAt >= NOD_EVERY_MS) nodAt = t
+    const nodUp = t - nodAt < NOD_UP_MS
     const depth = NOD_MIN + NOD_RANGE * Math.min(1, (levels.referenceLevel ?? 0) / NOD_FULL_LEVEL)
     return {
       y: BASE.y + SWAY * Math.sin(t / SWAY_PERIOD_MS),
@@ -78,6 +93,7 @@ export function createConversationMotion({ move, setTorque, now, sleep, log = ()
       }
       await move(rotation, seconds)
       last = rotation
+      movedAt = now()
       failures = 0
     } catch (error) {
       // Back off instead of hammering the bus; give up only on a persistent fault.

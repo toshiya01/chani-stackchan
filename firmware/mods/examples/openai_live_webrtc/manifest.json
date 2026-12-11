@@ -21,6 +21,7 @@
     "openai-live-timers": "./timers",
     "openai-live-games": "./games",
     "openai-live-routines": "./routines",
+    "openai-live-voice-settings": "./voice-settings",
     "openai-live-battery": "./battery",
     "miniapp": "../stackchan_minigames/miniapp"
   },

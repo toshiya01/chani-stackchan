@@ -18,6 +18,15 @@ import { LiveSession } from 'openai-live-session'
 import { withTime } from 'openai-live-time-note'
 import { createTimers, createVoiceTimer, secondsUntil } from 'openai-live-timers'
 import { createVoiceGesture } from 'openai-live-voice-gesture'
+import {
+  chosen,
+  createVoiceSound,
+  levelFor,
+  VOICES,
+  VOLUME_LEVELS,
+  voiceNote,
+  volumeFor,
+} from 'openai-live-voice-settings'
 import { createWeather } from 'openai-live-weather'
 import { Content } from 'piu/MC'
 import TextDecoder from 'text/decoder'
@@ -38,6 +47,8 @@ let session
 const WEATHER_FIRST_MS = 15000
 // A session Chani opened to say something closes when nobody answers within this.
 const SPEAK_UP_LISTEN_MS = 45000
+const VOICE_RESTART_MS = 5000
+const SPOKEN_MS = 10000
 const WEATHER_EVERY_MS = 30 * 60 * 1000
 const FETCH_TIMEOUT_MS = 15000
 const BATTERY_EVERY_MS = 60 * 1000
@@ -320,32 +331,80 @@ export function onContextCreated(robot, options) {
   // Daily reminders, kept in the device preferences when the host offers them.
   const Preference = Modules.has('preference') ? Modules.importNow('preference') : undefined
   let speakUp
-  let pendingDaily
-  const flushDaily = () => {
-    if (pendingDaily === undefined) return
-    const text = pendingDaily
-    pendingDaily = undefined
-    const began = Date.now()
-    try {
-      Preference?.set('openaiLive', 'daily', text)
-      trace(`[openai-live] daily saved ${Date.now() - began}ms\n`)
-    } catch (error) {
-      trace(`[openai-live] daily save failed: ${error?.message ?? error}\n`)
+  // A flash write can stall the live audio, so saves wait until no conversation is running.
+  let pendingPrefs = {}
+  const flushPrefs = () => {
+    const writes = Object.entries(pendingPrefs)
+    pendingPrefs = {}
+    for (const [key, value] of writes) {
+      const began = Date.now()
+      try {
+        Preference?.set('openaiLive', key, value)
+        trace(`[openai-live] ${key} saved ${Date.now() - began}ms\n`)
+      } catch (error) {
+        trace(`[openai-live] ${key} save failed: ${error?.message ?? error}\n`)
+      }
     }
   }
-  const routines = createRoutines({
-    read: () => {
-      try {
-        return String(Preference?.get('openaiLive', 'daily') ?? '')
-      } catch {
-        return ''
+  const savePref = (key, value) => {
+    pendingPrefs = { ...pendingPrefs, [key]: value }
+    if (!session?.active) flushPrefs()
+  }
+  const readPref = (key) => {
+    try {
+      return Preference?.get('openaiLive', key)
+    } catch {
+      return undefined
+    }
+  }
+  // Voice and loudness picked by talking; they win over the config.
+  let picked = { voice: readPref('voice'), level: readPref('level') }
+  const sound = () => chosen(picked, settings)
+  const setLevel = (level) => {
+    const volume = volumeFor(level)
+    if (volume === undefined) return false
+    picked = { ...picked, level }
+    savePref('level', level)
+    try {
+      session.active?.conversation?.setVolume(volume)
+    } catch {
+      // The next session still starts at the new level.
+    }
+    trace(`[openai-live] volume ${level}\n`)
+    return true
+  }
+  // A voice belongs to its session: let the answer finish, then reconnect.
+  let voiceRestart
+  const setVoice = (voice) => {
+    if (!Object.hasOwn(VOICES, voice) || voice === sound().voice) return false
+    picked = { ...picked, voice }
+    savePref('voice', voice)
+    trace(`[openai-live] voice ${voice}\n`)
+    // One reconnect at a time: a second change before it only moves the timer.
+    if (voiceRestart !== undefined) Timer.clear(voiceRestart)
+    voiceRestart = Timer.set(async () => {
+      voiceRestart = undefined
+      await session.stop()
+      await session.start()
+    }, VOICE_RESTART_MS)
+    return true
+  }
+  let spokenLevelAt = -Infinity
+  let spokenVoiceAt = -Infinity
+  const onVoiceSound = createVoiceSound({
+    mention: () => trace('[openai-live] sound mentioned\n'),
+    change: ({ step, voice }) => {
+      if (voice) {
+        spokenVoiceAt = Date.now()
+        return setVoice(voice)
       }
+      spokenLevelAt = Date.now()
+      return setLevel(Math.min(VOLUME_LEVELS, Math.max(1, (levelFor(sound().volume) ?? 6) + step)))
     },
-    // A flash write can stall the live audio, so it waits until no conversation is running.
-    write: (text) => {
-      pendingDaily = text
-      if (!session?.active) flushDaily()
-    },
+  })
+  const routines = createRoutines({
+    read: () => String(readPref('daily') ?? ''),
+    write: (text) => savePref('daily', text),
     later: (fn, ms) => Timer.set(fn, ms),
     cancel: (timer) => Timer.clear(timer),
     now: () => new Date(),
@@ -448,6 +507,44 @@ export function onContextCreated(robot, options) {
       },
     },
     {
+      name: 'set_volume',
+      description: `Set how loud you speak, 1 (quietest) to ${VOLUME_LEVELS} (loudest). For 더 크게 / 더 작게 move two steps from the current level in your instructions.`,
+      parameters: {
+        type: 'object',
+        properties: { level: { type: 'integer', minimum: 1, maximum: VOLUME_LEVELS } },
+        required: ['level'],
+        additionalProperties: false,
+      },
+      execute: async ({ level }) => {
+        // The user's own words already moved it; a second move from the model's older level would undo that.
+        if (Date.now() - spokenLevelAt < SPOKEN_MS) return { changed: true, level: levelFor(sound().volume) }
+        return setLevel(level)
+          ? { changed: true, level }
+          : { changed: false, reason: `level must be 1 to ${VOLUME_LEVELS}` }
+      },
+    },
+    {
+      name: 'change_voice',
+      description: `Change your speaking voice. The conversation reconnects a few seconds later with the new voice, so first tell the user you will be right back. Voices: ${Object.entries(
+        VOICES,
+      )
+        .map(([name, about]) => `${name} (${about})`)
+        .join(', ')}.`,
+      parameters: {
+        type: 'object',
+        properties: { voice: { type: 'string', enum: Object.keys(VOICES) } },
+        required: ['voice'],
+        additionalProperties: false,
+      },
+      execute: async ({ voice }) => {
+        // The user's own words already picked one; the model's guess must not replace it.
+        if (Date.now() - spokenVoiceAt < SPOKEN_MS) return { changed: true, voice: sound().voice, reconnecting: true }
+        return setVoice(voice)
+          ? { changed: true, voice, reconnecting: true }
+          : { changed: false, reason: 'unknown voice, or already that voice' }
+      },
+    },
+    {
       name: 'set_timer',
       description:
         'Set a timer or an alarm. Use minutes/seconds for "N분 뒤에 알려줘", or at (24h local HH:MM) for "7시 반에 깨워줘". When it rings Stack-chan shows a surprised face, claps and flashes its LED. Tell the user when it will ring.',
@@ -535,6 +632,7 @@ export function onContextCreated(robot, options) {
     onHandCue?.(fragment)
     if (onVoiceFace) onVoiceFace(fragment)
     onVoiceTimer(fragment)
+    onVoiceSound(fragment)
     if (fragment.role === 'user') speakUp?.heard()
   }
   let motionTimer, blinkTimer, ledTimer
@@ -693,16 +791,17 @@ export function onContextCreated(robot, options) {
     amp: globalThis.amp,
     // The current local time goes into the instructions at each session start.
     settings: withTime(
-      settings,
+      Object.create(settings, { voice: { get: () => sound().voice }, volume: { get: () => sound().volume } }),
       undefined,
-      () => `${weather?.note() ?? ''}${battery ? batteryNote(battery.level()) : ''}${roleNote(faceName)}`,
+      () =>
+        `${weather?.note() ?? ''}${battery ? batteryNote(battery.level()) : ''}${roleNote(faceName)}${voiceNote(sound())}`,
     ),
     tools,
     onTranscript,
     log: trace,
     onState(state) {
       const active = ['connecting', 'connected', 'closing'].includes(state)
-      if (!active) flushDaily()
+      if (!active) flushPrefs()
       // Opt-in audio stats every 2 s (config openaiLive.diagnostics: true); read with diag_log.py
       if (settings.diagnostics && state === 'connected' && globalThis.__diagTimer === undefined) {
         globalThis.__diagTimer = Timer.repeat(() => {

@@ -25,5 +25,7 @@ export type LocalPeerTransport = 'espnow' | 'ble'
 
 export type LocalPeerRadioRegistry = {
   readonly defaultTransport: LocalPeerTransport
+  /** The local radio address, when the platform can read it directly. */
+  readonly localId?: () => string
   readonly factories: Partial<Record<LocalPeerTransport, LocalPeerRadioFactory>>
 }

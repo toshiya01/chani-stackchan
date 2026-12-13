@@ -29,6 +29,8 @@ export default class IMU {
   #lastSample: IMUSample = {}
   #sampleErrorReported = false
   onEvent?: (event: IMUInputEvent) => void
+  /** Every raw sample (accelerometer in g), for reactions the motion recognizer does not cover. */
+  onSample?: (sample: IMUSample) => void
 
   constructor(IMUConstructor: IMUConstructor, options: IMUOptions = {}) {
     this.#recognizer = new MotionRecognizer(options)
@@ -58,6 +60,11 @@ export default class IMU {
           this.#sampleErrorReported = true
         }
         return
+      }
+      try {
+        this.onSample?.(sample)
+      } catch (error) {
+        trace(`[IMU] onSample error ${errorMessage(error)}\n`)
       }
       const motion = this.#recognizer.update(sample, ticks)
       if (motion) this.onEvent?.(createIMUInputEvent(motion.type, ticks))

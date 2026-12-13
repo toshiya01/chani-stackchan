@@ -15,6 +15,10 @@ export const PREFERENCE_KEYS = [
   'ai.token',
   'ai.context',
   'mcp.token',
+  'chani.apiKey',
+  'chani.robotName',
+  'chani.userName',
+  'chani.voice',
 ] as const
 
 export type PreferenceKey = (typeof PREFERENCE_KEYS)[number]
@@ -37,6 +41,10 @@ export const DEFAULT_PREFERENCES: PreferenceValues = {
   'ai.token': '',
   'ai.context': '',
   'mcp.token': '',
+  'chani.apiKey': '',
+  'chani.robotName': '',
+  'chani.userName': '',
+  'chani.voice': '',
 }
 
 export const isPreferenceKey = (value: string): value is PreferenceKey =>

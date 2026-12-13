@@ -7,6 +7,7 @@ export const DOMAIN = {
   led: 'led',
   mcp: 'mcp',
   time: 'time',
+  chani: 'chani',
 } as const
 
 export const PREF_KEYS: readonly [keyof typeof DOMAIN, string, StringConstructor | NumberConstructor][] = Object.freeze(
@@ -30,6 +31,11 @@ export const PREF_KEYS: readonly [keyof typeof DOMAIN, string, StringConstructor
     [DOMAIN.ai, 'context', String],
     [DOMAIN.mcp, 'token', String],
     [DOMAIN.time, 'timezone', String],
+    // 채니 (OpenAI live MOD): set from the phone over Bluetooth in the settings screen.
+    [DOMAIN.chani, 'apiKey', String],
+    [DOMAIN.chani, 'robotName', String],
+    [DOMAIN.chani, 'userName', String],
+    [DOMAIN.chani, 'voice', String],
   ],
   true,
 )

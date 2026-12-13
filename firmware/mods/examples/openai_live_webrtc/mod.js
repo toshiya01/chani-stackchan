@@ -5,14 +5,23 @@ import Modules from 'modules'
 import Net from 'net'
 import { batteryNote, createBatteryWatch } from 'openai-live-battery'
 import { createCalendar } from 'openai-live-calendar'
-import { applyConfiguredLanguage, createCameraLook, createFace, startProximity } from 'openai-live-device-senses'
+import {
+  applyConfiguredLanguage,
+  createCameraLook,
+  createFace,
+  startFriends,
+  startImuReactions,
+  startNightMode,
+  startProximity,
+  startScreenSaver,
+  withSdSettings,
+} from 'openai-live-device-senses'
 import { createExpressionCues, createExpressions } from 'openai-live-expression'
 import { CARD_ROLES, cardFace, createVoiceFace, FACES, roleNote } from 'openai-live-face-switch'
 import { createFaceTouch, STATUS_BAR_HEIGHT } from 'openai-live-face-touch'
 import { createHands, HAND_CUES } from 'openai-live-hands'
 import { createHeadTap } from 'openai-live-head-tap'
 import { fetchJson } from 'openai-live-https-json'
-import { createImuReaction, DIZZY_STEP_MS, DIZZY_STEPS } from 'openai-live-imu-reaction'
 import { createLedRing } from 'openai-live-led-ring'
 import { createMemory, memoryNote } from 'openai-live-memory'
 import { createConversationMotion } from 'openai-live-motion'
@@ -32,7 +41,7 @@ import {
   voiceNote,
   volumeFor,
 } from 'openai-live-voice-settings'
-import { createWeather } from 'openai-live-weather'
+import { createWeather, weatherCity } from 'openai-live-weather'
 import { Content } from 'piu/MC'
 import Timer from 'timer'
 
@@ -61,8 +70,7 @@ const CARD_TAP_MS = 3000 // a head tap this soon after a card is the card being 
 const FACE_WORDS = { dog: '강아지', sunglasses: '선글라스 쓴 얼굴', jitome: '게슴츠레한 눈' }
 
 export function onContextCreated(robot, options) {
-  // A MOD's onContextCreated replaces the host default; run it first so petting,
-  // IMU reactions, look-around and the emotion/face drawer keep working.
+  // A MOD's onContextCreated replaces the host default; run it first so its drawer and reactions keep working.
   const config = (Modules.has('mod/config') ? Modules.importNow('mod/config').openaiLive : undefined) ?? {}
   try {
     if (config.defaultBehavior !== false && Modules.has('app-default-behavior'))
@@ -100,7 +108,9 @@ export function onContextCreated(robot, options) {
       // A rendering failure must not prevent session cleanup.
     }
   }
-  const settings = config
+  const settings = withSdSettings(config)
+  // Screen saver: dark after sleepAfterMinutes (default 5, 0 = never) with nothing happening.
+  const wake = startScreenSaver({ settings })
   const motion =
     settings.motion === false || !robot.setPose
       ? undefined
@@ -151,8 +161,7 @@ export function onContextCreated(robot, options) {
           later: (fn, ms) => Timer.set(fn, ms),
           cancel: (timer) => Timer.clear(timer),
         })
-  // Touching the face on screen: eye → squint, cheek → shy, mouth → surprised, else happy;
-  // three quick pokes → angry. openaiLive.faceTouch:false turns it off.
+  // Face touch: eye → squint, cheek → shy, mouth → surprised, else happy; three pokes → angry (faceTouch:false: off).
   if (expressions && settings.faceTouch !== false) {
     const onFaceTouch = createFaceTouch({
       show: (name, region) => {
@@ -168,8 +177,8 @@ export function onContextCreated(robot, options) {
       active: true,
       Behavior: class extends Behavior {
         onTouchEnded(content, _id, x, y) {
-          // Only the top strip keeps the host reaction (reveal the status bar and its menu);
-          // anywhere else changes the face without popping up the clock and battery.
+          wake()
+          // Only the top strip keeps the host reaction (status bar and menu); elsewhere only the face reacts.
           if (y < STATUS_BAR_HEIGHT) content.bubble('onFaceTouch')
           else onFaceTouch(x, y)
         }
@@ -324,9 +333,7 @@ export function onContextCreated(robot, options) {
     trace(`[openai-live] volume ${level}\n`)
     return true
   }
-  // A voice belongs to its session: let the answer finish, then reconnect.
-  // Lets the answer finish, then reconnects: a new voice needs a new session, and a calendar event
-  // can only be sent while no conversation is on. One reconnect at a time; asking again moves the timer.
+  // Reconnect after the answer (new voice, calendar save, photo); one at a time, asking again moves the timer.
   let reconnectTimer
   let reconnecting = false
   let reconnectJobs = []
@@ -369,8 +376,7 @@ export function onContextCreated(robot, options) {
     reconnectSoon()
     return true
   }
-  // When the user last moved the head or the sound by talking; tools and reactions read these.
-  // headMovedAt: gestures jolt the body and read as falling over.
+  // When the head or the sound last moved by the user's words (head moves jolt the body and read as falls).
   const moments = {
     spokenLevelAt: -Infinity,
     spokenVoiceAt: -Infinity,
@@ -429,10 +435,19 @@ export function onContextCreated(robot, options) {
   const onVoiceGesture =
     motion &&
     createVoiceGesture({
-      play: (name) => {
+      play: (name, hold) => {
         moments.voiceGestureAt = Date.now()
         moments.headMovedAt = moments.voiceGestureAt
-        void motion.gesture(name).then((moved) => trace(`[openai-live] voice ${name} ${moved ? 'ok' : 'failed'}\n`))
+        const moving = name === 'rest' ? motion.release() : motion.gesture(name, { hold })
+        void moving.then((moved) =>
+          trace(`[openai-live] voice ${name}${hold ? ' hold' : ''} ${moved ? 'ok' : 'failed'}\n`),
+        )
+      },
+      keep: (name) => {
+        if (name === 'rest') return
+        // Still moving: stay at the end. Already back: go there again and stay.
+        const kept = motion.keep() ? Promise.resolve(true) : motion.gesture(name, { hold: true })
+        void kept.then((ok) => trace(`[openai-live] voice ${name} keep ${ok ? 'ok' : 'failed'}\n`))
       },
     })
   const onTranscript = (fragment) => {
@@ -473,42 +488,26 @@ export function onContextCreated(robot, options) {
       // LED failures must not break the reaction.
     }
   }
-  // Shaken → dizzy eyes and sweat; knocked over → tears and red LED; upside down → surprised and blue LED.
-  // Replaces the host's IMU emotion so the two do not fight. openaiLive.imuReaction:false keeps the host's.
-  if (expressions && robot.imu && settings.imuReaction !== false) {
-    const wobbleEyes = () => {
-      DIZZY_STEPS.forEach(([left, right], i) => {
-        Timer.set(() => {
-          if (expressions.current() !== 'nervous') return
-          robot.setEyeOpen('left', left)
-          robot.setEyeOpen('right', right)
-        }, i * DIZZY_STEP_MS)
-      })
-      Timer.set(() => {
-        if (expressions.current() === 'nervous') setEyes(1)
-      }, DIZZY_STEPS.length * DIZZY_STEP_MS)
-    }
-    robot.imu.onEvent = createImuReaction({
-      react: (reaction) => {
-        trace(`[openai-live] imu ${reaction}\n`)
-        if (reaction === 'dizzy') {
-          expressions.show('nervous')
-          wobbleEyes()
-        } else if (reaction === 'fallen') {
-          expressions.show('sad')
-          flashLed(80, 0, 0)
-        } else {
-          expressions.show('surprised')
-          flashLed(0, 0, 80)
-        }
-      },
-      now: () => Date.now(),
-      quiet: () => Date.now() - moments.headMovedAt < 3500,
-    })
+  // Body senses (shake, fall, lift, tap, room light), wired in device-senses.js.
+  const senses = {
+    robot,
+    settings,
+    expressions,
+    flashLed,
+    setEyes,
+    motion,
+    moments,
+    say: (text) => session?.say(text),
+    idle: () => !session?.active,
+    wake,
   }
-  // Busan weather, fetched only while no session runs (TLS memory); openaiLive.weather:false turns it off.
+  if (expressions && robot.imu && settings.imuReaction !== false) startImuReactions(senses)
+  void startFriends(senses)
+  // Weather, fetched only while no session runs (TLS memory); openaiLive.weather:false turns it off.
   const weather =
-    settings.weather === false ? undefined : createWeather({ fetchJson, now: () => Date.now(), log: trace })
+    settings.weather === false
+      ? undefined
+      : createWeather({ fetchJson, now: () => Date.now(), city: weatherCity(settings.weatherCity), log: trace })
   // One request at a time, and none while a conversation is on.
   refreshOnline = async () => {
     if (session?.active || reconnecting) return
@@ -551,10 +550,8 @@ export function onContextCreated(robot, options) {
     trace(`[openai-live] battery ${battery.level() ?? '-'}%\n`)
     Timer.repeat(() => battery.check(), BATTERY_EVERY_MS)
   }
-  // RFID cards put on a costume (dog / sunglasses / jitome); the same card takes it off.
-  // Each sample is synchronous I2C that stutters live audio, so polling runs only while idle;
-  // during a session the card is read when it touches the head (see onHeadTap).
-  // openaiLive.rfid:false turns it off.
+  // RFID cards put on a costume; the same card takes it off (rfid:false turns it off). A sample is synchronous
+  // I2C that stutters live audio, so it polls only while idle and, in a session, when the head is touched.
   const RFID = globalThis.device?.sensor?.RFID
   let readCard // samples once; true when a card was just placed or removed
   let cardAt = -Infinity
@@ -594,10 +591,13 @@ export function onContextCreated(robot, options) {
     }
   }
   // Front proximity sensor: Stack-chan perks up when a hand or face comes close; proximity:false turns it off.
+  const nightWatch = startNightMode(senses)
   startProximity({
     settings,
     busy: () => !!session?.active,
+    onLight: (lux) => nightWatch?.(lux),
     react: () => {
+      wake()
       expressions?.show('happy')
       flashLed(60, 30, 90, 3000)
       // Two rising notes, like "oh, hi".
@@ -612,8 +612,7 @@ export function onContextCreated(robot, options) {
     Conversation,
     audio: robot.audio,
     networkReady: robot.connectivity.network?.ready,
-    // Seen on the device: a conversation started right after boot knew no events, because the
-    // first read had not run yet. An old or missing read is redone here, before live audio starts.
+    // A missing or old calendar read is redone before live audio (a session right after boot knew no events).
     beforeConnect: async () => {
       await weather?.settled()
       await calendar?.settled()
@@ -632,6 +631,7 @@ export function onContextCreated(robot, options) {
     onTranscript,
     log: trace,
     onState(state) {
+      wake()
       const active = ['connecting', 'connected', 'closing'].includes(state)
       if (!active) flushPrefs()
       // Events asked for during the conversation go to the calendar now.
@@ -730,8 +730,7 @@ export function onContextCreated(robot, options) {
     now: () => Date.now(),
     listenMs: SPEAK_UP_LISTEN_MS,
   })
-  // Sakura: tap the head touch panel to start/stop the session
-  // host exposes the head panel as robot.touchPanel (see default-behavior/on-context-created.ts)
+  // Tap the head touch panel (robot.touchPanel) to start/stop the session.
   const touchPanel = robot.touchPanel ?? robot.input?.touchPanel
   trace(`[openai-live] head touch ${touchPanel ? 'ready' : 'missing'}\n`)
   const onHeadTap = createHeadTap({
@@ -760,6 +759,7 @@ export function onContextCreated(robot, options) {
     }, delays[0])
   }
   const onHeadTouch = (event) => {
+    wake()
     if (readCard && session.active && event.gesture === 'press' && cardLook === undefined)
       lookForCard(CARD_LOOK_DELAYS_MS)
     onHeadTap(event)

@@ -1,6 +1,10 @@
 // Host-side setup: the camera, the front proximity sensor, face types and the display language. The logic they
 // drive (vision.js, proximity.js) stays free of device modules so it can be tested.
 import Modules from 'modules'
+import { createBacklight, createIdleSleep, createLiftTap, createNightWatch } from 'openai-live-body-senses'
+import { createFriendGreeter, FRIEND_SERVICE, HELLO, helloPayload } from 'openai-live-friends'
+import { createImuReaction, DIZZY_STEP_MS, DIZZY_STEPS } from 'openai-live-imu-reaction'
+import { persona } from 'openai-live-persona'
 import { createProximity } from 'openai-live-proximity'
 import { createVision } from 'openai-live-vision'
 import Timer from 'timer'
@@ -53,7 +57,7 @@ export function createCameraLook({ robot, settings, request }) {
 }
 
 // Samples only while busy() is false: synchronous I2C stutters live audio.
-export function startProximity({ settings, busy, react }) {
+export function startProximity({ settings, busy, react, onLight = () => {} }) {
   const Proximity = globalThis.device?.sensor?.Proximity
   if (!Proximity || settings.proximity === false) return
   try {
@@ -66,10 +70,15 @@ export function startProximity({ settings, busy, react }) {
       },
     })
     let debugTicks = 0
+    let lightTicks = 0
     Timer.repeat(() => {
       if (busy()) return
       try {
-        const value = sensor.sample()?.proximity?.distance
+        const reading = sensor.sample()
+        const value = reading?.proximity?.distance
+        onLight(reading?.lightmeter?.illuminance)
+        if (settings.senseDebug && ++lightTicks % 3 === 0)
+          trace(`[openai-live] light raw=${reading?.lightmeter?.illuminance}\n`)
         // openaiLive.proximityDebug: true logs a raw reading about every second, to pick the thresholds.
         if (settings.proximityDebug && ++debugTicks % 3 === 0) trace(`[openai-live] proximity raw=${value}\n`)
         onProximity(value)
@@ -107,4 +116,226 @@ export function createFace(name) {
     return jitome.isJitomeFaceSupported() ? jitome.createJitomeFace().content : undefined
   }
   return new (Modules.importNow('behaviors/face').SimpleFace)({})
+}
+
+// The SD card's chani.json (stored by the host as chani.settings) over the built-in config.
+// The local manifest's own instructions win over the built-in persona, so a developer build keeps them.
+export function withSdSettings(config) {
+  let card = {}
+  try {
+    const Preference = Modules.has('preference') ? Modules.importNow('preference') : undefined
+    card = JSON.parse(Preference?.get('chani', 'settings') ?? '{}') ?? {}
+    // Values set from the phone (settings screen, Bluetooth) win over the SD card file.
+    for (const key of ['apiKey', 'robotName', 'userName', 'voice']) {
+      const value = Preference?.get('chani', key)
+      if (typeof value === 'string' && value.trim()) card = { ...card, [key]: value.trim() }
+    }
+  } catch {
+    card = {}
+  }
+  const merged = { ...config, ...card }
+  if (card.apiKey) trace('[openai-live] using the key from chani.json\n')
+  merged.instructions = card.instructions
+    ? persona({ ...card, extra: card.instructions, calendar: !!merged.googleCalendar?.refreshToken })
+    : config.instructions && !card.robotName && !card.userName
+      ? config.instructions
+      : persona({ ...card, calendar: !!merged.googleCalendar?.refreshToken })
+  return merged
+}
+
+const NIGHT_BACKLIGHT = 15
+
+// Night mode and the screen saver share the backlight (AXP2101 DLDO1, 0-100).
+const backlight = createBacklight({
+  night: NIGHT_BACKLIGHT,
+  apply: (level) => {
+    try {
+      if (globalThis.power) globalThis.power.brightness = level
+      trace(`[openai-live] backlight ${globalThis.power ? level : 'unavailable'}\n`)
+    } catch {
+      // No backlight control on this host.
+    }
+  },
+})
+
+// Returns wake(): call it on any sign of someone (touch, a hand near, a conversation).
+export function startScreenSaver({ settings }) {
+  const minutes = Number(settings.sleepAfterMinutes ?? 5)
+  const idle = createIdleSleep({
+    now: () => Date.now(),
+    sleepAfterMs: Number.isFinite(minutes) ? minutes * 60 * 1000 : 0,
+    sleep: () => {
+      trace('[openai-live] screen asleep\n')
+      backlight.sleep(true)
+    },
+    wake: () => {
+      trace('[openai-live] screen awake\n')
+      backlight.sleep(false)
+    },
+  })
+  Timer.repeat(() => idle.check(), 5000)
+  return () => idle.poke()
+}
+
+const chime = (robot, notes) => {
+  if (!robot.audio?.tone) return
+  let playing = Promise.resolve()
+  for (const [hz, ms] of notes) playing = playing.then(() => robot.audio.tone(hz, ms))
+  void playing.catch(() => {})
+}
+
+// The room getting dark or light: sleepy and dim at night, bright again in the morning.
+// Returns the light-reading handler, or undefined when nightMode is false.
+export function startNightMode({ robot, settings, expressions, flashLed, say, idle }) {
+  if (settings.nightMode === false) return undefined
+  return createNightWatch({
+    now: () => Date.now(),
+    onNight: () => {
+      trace('[openai-live] night\n')
+      backlight.night(true)
+      expressions?.show('sleepy')
+      flashLed(20, 10, 40, 3000)
+      say('방이 어두워졌어. 졸린 목소리로 잘 자라고 짧게 인사해.')
+    },
+    onMorning: () => {
+      trace('[openai-live] morning\n')
+      backlight.night(false)
+      expressions?.show('happy')
+      flashLed(80, 60, 10, 3000)
+      if (idle())
+        chime(robot, [
+          [1047, 120],
+          [1568, 200],
+        ])
+      say('방이 밝아졌어. 좋은 아침이라고 짧게 인사해.')
+    },
+  })
+}
+
+// Picked up → surprised look up; two taps on the desk → a nod. Skipped while the head moves.
+export function startLiftTap({ robot, settings, expressions, flashLed, motion, moments, say, idle, wake = () => {} }) {
+  if (settings.liftTap === false || !robot.imu) return
+  let ticks = 0
+  const onLiftTap = createLiftTap({
+    now: () => Date.now(),
+    onLift: () => {
+      wake()
+      trace('[openai-live] lifted\n')
+      expressions?.show('surprised')
+      flashLed(0, 60, 80)
+      moments.headMovedAt = Date.now()
+      void motion?.gesture('look_up')
+      say('누가 너를 들어 올렸어. 놀라서 어디 가냐고 짧게 물어봐.')
+    },
+    onTap: () => {
+      wake()
+      trace('[openai-live] tapped\n')
+      expressions?.show('happy')
+      moments.headMovedAt = Date.now()
+      void motion?.gesture('nod')
+      if (idle()) chime(robot, [[1319, 80]])
+    },
+  })
+  robot.imu.onSample = (sample) => {
+    if (settings.senseDebug && ++ticks % 10 === 0) {
+      const a = sample?.accelerometer
+      if (a) trace(`[openai-live] imu g=${Math.hypot(a.x, a.y, a.z).toFixed(2)}\n`)
+    }
+    if (Date.now() - moments.headMovedAt < 3500) return
+    onLiftTap(sample)
+  }
+}
+
+// Shaken → dizzy eyes and sweat; knocked over → tears and red LED; upside down → surprised and blue LED;
+// picked up or tapped → see startLiftTap. Replaces the host's IMU emotion so the two do not fight.
+export function startImuReactions({
+  robot,
+  settings,
+  expressions,
+  flashLed,
+  setEyes,
+  motion,
+  moments,
+  say,
+  idle,
+  wake,
+}) {
+  const wobbleEyes = () => {
+    DIZZY_STEPS.forEach(([left, right], i) => {
+      Timer.set(() => {
+        if (expressions.current() !== 'nervous') return
+        robot.setEyeOpen('left', left)
+        robot.setEyeOpen('right', right)
+      }, i * DIZZY_STEP_MS)
+    })
+    Timer.set(() => {
+      if (expressions.current() === 'nervous') setEyes(1)
+    }, DIZZY_STEPS.length * DIZZY_STEP_MS)
+  }
+  startLiftTap({
+    robot,
+    settings,
+    expressions,
+    flashLed,
+    motion,
+    moments,
+    say,
+    idle,
+    wake,
+  })
+  robot.imu.onEvent = createImuReaction({
+    react: (reaction) => {
+      trace(`[openai-live] imu ${reaction}\n`)
+      if (reaction === 'dizzy') {
+        expressions.show('nervous')
+        wobbleEyes()
+      } else if (reaction === 'fallen') {
+        expressions.show('sad')
+        flashLed(80, 0, 0)
+      } else {
+        expressions.show('surprised')
+        flashLed(0, 0, 80)
+      }
+    },
+    now: () => Date.now(),
+    quiet: () => Date.now() - moments.headMovedAt < 3500,
+  })
+}
+
+// Experimental: robots running this MOD greet each other over ESP-NOW (friends: true turns it on).
+const HELLO_EVERY_MS = 60 * 1000
+
+export async function startFriends({ robot, settings, expressions, flashLed, say, idle }) {
+  const localPeer = robot.connectivity?.localPeer
+  if (settings.friends !== true || !localPeer) return
+  try {
+    const session = await localPeer.open({
+      service: FRIEND_SERVICE,
+      displayName: helloPayload(settings.robotName).name,
+    })
+    const receive = createFriendGreeter({
+      now: () => Date.now(),
+      greet: (name) => {
+        trace('[openai-live] friend met\n')
+        expressions?.show('happy')
+        flashLed(80, 20, 80, 3000)
+        if (idle())
+          chime(robot, [
+            [1319, 100],
+            [1568, 100],
+            [2093, 160],
+          ])
+        say(`근처에 있는 다른 로봇 친구 ${name}(이)가 인사했어. 반갑게 짧게 인사해.`)
+      },
+    })
+    session.subscribe(HELLO, (message) => {
+      if (receive(message)) void session.send(message.peer.id, HELLO, helloPayload(settings.robotName)).catch(() => {})
+    })
+    Timer.repeat(() => {
+      if (idle()) void session.broadcast(HELLO, helloPayload(settings.robotName)).catch(() => {})
+    }, HELLO_EVERY_MS)
+    trace('[openai-live] friends ready\n')
+  } catch (error) {
+    trace(`[openai-live] friends not started: ${error?.message ?? error}\n`)
+  }
 }

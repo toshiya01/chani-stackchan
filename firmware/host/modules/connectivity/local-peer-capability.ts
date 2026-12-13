@@ -9,6 +9,6 @@ import config from 'mc/config'
 export function createLocalPeerCapability(): LocalPeerCapability {
   const candidate = (config.localPeer as { offlineChannel?: unknown } | undefined)?.offlineChannel
   const offlineChannel = typeof candidate === 'number' ? candidate : undefined
-  const id = getMacAddress().replaceAll(':', '').toUpperCase()
+  const id = (localPeerRadioRegistry.localId?.() ?? getMacAddress()).replaceAll(':', '').toUpperCase()
   return new LocalPeerService(id, localPeerRadioRegistry, { offlineChannel })
 }

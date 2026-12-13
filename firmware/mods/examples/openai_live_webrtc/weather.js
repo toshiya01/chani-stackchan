@@ -1,13 +1,24 @@
-// Busan weather from Open-Meteo (free, no key; only the city coordinates are sent).
+// Weather for one city from Open-Meteo (free, no key; only the city coordinates are sent).
 // Fetched while idle and added to the instructions at session start, so no extra
 // TLS connection competes with live audio for the ~55 KB of free memory.
 
 export const WEATHER_HOST = 'api.open-meteo.com'
-export const WEATHER_PATH =
-  '/v1/forecast?latitude=35.18&longitude=129.08' +
+// Seoul unless the settings name another city (weatherCity: { name, latitude, longitude }).
+export const DEFAULT_CITY = Object.freeze({ name: '서울', latitude: 37.57, longitude: 126.98 })
+
+export function weatherCity(value) {
+  const latitude = Number(value?.latitude)
+  const longitude = Number(value?.longitude)
+  if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) return DEFAULT_CITY
+  const name = typeof value?.name === 'string' && value.name.trim() ? value.name.trim().slice(0, 20) : '이곳'
+  return { name, latitude: Math.round(latitude * 100) / 100, longitude: Math.round(longitude * 100) / 100 }
+}
+
+export const weatherPath = (city) =>
+  `/v1/forecast?latitude=${city.latitude}&longitude=${city.longitude}` +
   '&current=temperature_2m,weather_code' +
   '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
-  '&timezone=Asia%2FSeoul&forecast_days=1'
+  '&timezone=auto&forecast_days=1'
 
 // WMO weather codes, grouped.
 function sky(code) {
@@ -25,7 +36,7 @@ function sky(code) {
 
 const round = (n) => Math.round(Number(n))
 
-export function weatherNote(data) {
+export function weatherNote(data, cityName = DEFAULT_CITY.name) {
   const current = data?.current
   const daily = data?.daily
   if (!current || !Number.isFinite(Number(current.temperature_2m))) return ''
@@ -36,19 +47,19 @@ export function weatherNote(data) {
     parts.push(`최고 ${round(max)}도 최저 ${round(min)}도`)
   const rain = daily?.precipitation_probability_max?.[0]
   if (Number.isFinite(Number(rain))) parts.push(`강수확률 ${round(rain)}%`)
-  return ` 오늘 부산 날씨는 ${parts.join(', ')}야. 날씨를 물으면 이걸로 대답하고, 표정도 날씨에 맞춰.`
+  return ` 오늘 ${cityName} 날씨는 ${parts.join(', ')}야. 날씨를 물으면 이걸로 대답하고, 표정도 날씨에 맞춰.`
 }
 
 const STALE_MS = 3 * 60 * 60 * 1000 // an old forecast is worse than none
 
 // Keeps the latest note; refresh() is called by the owner while no session is running.
-export function createWeather({ fetchJson, now, log = () => {} }) {
+export function createWeather({ fetchJson, now, city = DEFAULT_CITY, log = () => {} }) {
   let note = ''
   let fetchedAt = -Infinity
   let inflight
   const fetchOnce = async () => {
     try {
-      const next = weatherNote(await fetchJson(WEATHER_HOST, WEATHER_PATH))
+      const next = weatherNote(await fetchJson(WEATHER_HOST, weatherPath(city)), city.name)
       if (next) {
         note = next
         fetchedAt = now()

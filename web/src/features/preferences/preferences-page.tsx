@@ -240,6 +240,24 @@ export function PreferencesPage() {
             </>
           )}
           {section(
+            'チャニ（OpenAI）',
+            <>
+              {inputField({ name: 'chani.apiKey', label: 'OpenAI APIキー', type: 'password', wide: true })}
+              {inputField({ name: 'chani.robotName', label: 'ロボットの名前', placeholder: '채니' })}
+              {inputField({ name: 'chani.userName', label: 'あなたの呼び名', placeholder: '민지' })}
+              {selectField('chani.voice', '声', [
+                { value: '', label: '既定' },
+                { value: 'noeul', label: 'noeul', translate: false },
+                { value: 'marin', label: 'marin', translate: false },
+                { value: 'shida', label: 'shida', translate: false },
+                { value: 'harema', label: 'harema', translate: false },
+                { value: 'gleam', label: 'gleam', translate: false },
+                { value: 'meridian', label: 'meridian', translate: false },
+                { value: 'cedar', label: 'cedar', translate: false },
+              ])}
+            </>
+          )}
+          {section(
             'MCP Server',
             <>{inputField({ name: 'mcp.token', label: 'Bearerトークン', type: 'password', wide: true })}</>
           )}

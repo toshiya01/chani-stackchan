@@ -1,0 +1,14 @@
+{
+  "include": ["./manifest.json"],
+  "config": {
+    "openaiLive": {
+      "apiKey": "",
+      "volume": 1.2,
+      "motion": true,
+      "defaultBehavior": true,
+      "mouth": true,
+      "vadSilenceMs": 500,
+      "voice": "noeul"
+    }
+  }
+}

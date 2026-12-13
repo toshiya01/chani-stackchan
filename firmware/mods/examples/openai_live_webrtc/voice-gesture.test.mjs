@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createVoiceGesture, gestureFor } from './voice-gesture.js'
+import { createVoiceGesture, gestureFor, holdFor } from './voice-gesture.js'
 
 test('Korean head requests map to gestures', () => {
   assert.equal(gestureFor('고개 끄덕여 봐'), 'nod')
@@ -54,4 +54,33 @@ test("the robot's own words never trigger a gesture", () => {
   const f = fixture()
   f.robot('왼쪽 봐 볼게!')
   assert.deepEqual(f.played, [])
+})
+
+test('lifting the head up is looking up', () => {
+  for (const said of ['고개 위로 들어봐', '위로 들어 봐', '고개 들어', '고개 좀 올려 봐', '하늘 쳐다봐'])
+    assert.equal(gestureFor(said), 'look_up', said)
+  assert.equal(gestureFor('가위바위보 하자'), undefined)
+})
+
+test('as high as it goes, holding it there, and coming back', () => {
+  assert.equal(gestureFor('최대한 위로 들어봐'), 'look_up_max')
+  assert.equal(gestureFor('고개 끝까지 올려 봐'), 'look_up_max')
+  assert.equal(gestureFor('계속 고개 들고 있어'), 'look_up')
+  assert.equal(holdFor('계속 고개 들고 있어'), true)
+  assert.equal(holdFor('고개 들어 봐'), false)
+  assert.equal(gestureFor('이제 고개 내려'), 'rest')
+  assert.equal(gestureFor('원래 자세로 돌아와'), 'rest')
+})
+
+test('"계속" heard after the gesture began keeps it there', () => {
+  const calls = []
+  const hear = createVoiceGesture({
+    play: (name, hold) => calls.push(['play', name, hold]),
+    keep: (name) => calls.push(['keep', name]),
+  })
+  for (const delta of ['최대한 위로', ' 계속 고개', ' 들고 있어']) hear({ role: 'user', delta })
+  assert.deepEqual(calls, [
+    ['play', 'look_up_max', false],
+    ['keep', 'look_up_max'],
+  ])
 })

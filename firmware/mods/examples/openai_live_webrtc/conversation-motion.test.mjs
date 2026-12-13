@@ -270,3 +270,27 @@ test('a single servo timeout inside a gesture is retried, not fatal', async () =
   assert.equal(await motion.gesture('nod'), true)
   assert.equal(calls, GESTURES.nod.length + 2)
 })
+
+test('a held gesture stays up, blocks the talking motion, and release brings it back', async () => {
+  const f = fixture()
+  assert.equal(await f.motion.gesture('look_up_max', { hold: true }), true)
+  assert.equal(f.moves.at(-1).p, GESTURES.look_up_max.at(-1).p)
+  assert.equal(f.motion.holding(), true)
+  const count = f.moves.length
+  await f.motion.tick(speaking)
+  assert.equal(f.moves.length, count)
+  assert.equal(await f.motion.release(), true)
+  assert.equal(f.moves.at(-1).p, BASE.p)
+  assert.equal(f.motion.holding(), false)
+  assert.equal(await f.motion.release(), false)
+})
+
+test('keep() during a gesture stays at its end', async () => {
+  const f = fixture()
+  const playing = f.motion.gesture('look_up')
+  assert.equal(f.motion.keep(), true)
+  assert.equal(await playing, true)
+  assert.equal(f.motion.holding(), true)
+  assert.equal(f.moves.at(-1).p, GESTURES.look_up.at(-1).p)
+  assert.equal(f.motion.keep(), false)
+})

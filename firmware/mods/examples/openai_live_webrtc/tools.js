@@ -36,18 +36,22 @@ export function createTools({
     motion && {
       name: 'move_head',
       description:
-        'Physically move the robot head. You MUST call this every time the user asks you to move your head, nod, shake your head, or look left/right/up/down (e.g. 끄덕여, 도리도리, 왼쪽 봐, 위를 봐), and also when a gesture fits what you say. Saying you moved without calling this is a lie.',
+        'Physically move the robot head. The head often starts moving before you speak, so do not announce the move first; after the call, react once, briefly. You MUST call this every time the user asks you to move your head, nod, shake your head, or look left/right/up/down (e.g. 끄덕여, 도리도리, 왼쪽 봐, 위를 봐; look_up_max for 최대한 위로), and rest to come back from a held pose, and also when a gesture fits what you say. Saying you moved without calling this is a lie.',
       parameters: {
         type: 'object',
-        properties: { gesture: { type: 'string', enum: Object.keys(GESTURES) } },
-        required: ['gesture'],
+        properties: {
+          gesture: { type: 'string', enum: [...Object.keys(GESTURES), 'rest'] },
+          hold: { type: ['boolean', 'null'], description: 'true to stay there until asked to rest (계속 ~하고 있어)' },
+        },
+        required: ['gesture', 'hold'],
         additionalProperties: false,
       },
-      execute: async ({ gesture }) => {
+      execute: async ({ gesture, hold }) => {
         // The words already moved the head for this request; do not repeat it.
         if (Date.now() - moments.voiceGestureAt < VOICE_GESTURE_COVER_MS) return { moved: true }
         moments.headMovedAt = Date.now()
-        const moved = await motion.gesture(gesture)
+        const moved =
+          gesture === 'rest' ? await motion.release() : await motion.gesture(gesture, { hold: hold === true })
         trace(`[openai-live] move_head ${gesture} ${moved ? 'ok' : 'failed'}\n`)
         return { moved }
       },

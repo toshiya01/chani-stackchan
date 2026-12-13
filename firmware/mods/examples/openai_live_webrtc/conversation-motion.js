@@ -17,6 +17,8 @@ export const GESTURES = Object.freeze({
   look_left: [pose(0.9, -0.17), pose(0.9, -0.17), pose(0.9, -0.17)],
   look_right: [pose(-0.9, -0.17), pose(-0.9, -0.17), pose(-0.9, -0.17)],
   look_up: [pose(0, -0.8), pose(0, -0.8), pose(0, -0.8)],
+  // As high as the servo goes (it stops near 85 degrees up).
+  look_up_max: [pose(0, -1.4), pose(0, -1.4), pose(0, -1.4)],
   look_down: [pose(0, -0.09), pose(0, -0.09), pose(0, -0.09)],
 })
 
@@ -62,6 +64,8 @@ export function createConversationMotion({ move, setTorque, now, sleep, log = ()
   let failed = false
   let failures = 0
   let gesturing = false
+  let keepAsked = false
+  let held // a gesture's last pose, kept until release() ("계속 고개 들고 있어")
 
   function target(levels, t) {
     let mode = classify(levels)
@@ -112,26 +116,36 @@ export function createConversationMotion({ move, setTorque, now, sleep, log = ()
   return {
     async tick(levels) {
       const t = now()
-      if (failed || busy || gesturing || t < pausedUntil) return
+      if (failed || busy || gesturing || held || t < pausedUntil) return
       const next = target(levels, t)
       if (last && Math.abs(next.y - last.y) < MIN_STEP && Math.abs(next.p - last.p) < MIN_STEP) return
       await send(next, STEP_SEC)
     },
     // Plays a named gesture now; resolves false if it is unknown or the servos fail.
-    async gesture(name) {
+    // hold: stay in the gesture's last pose instead of coming back, until release().
+    async gesture(name, { hold = false } = {}) {
       const steps = Object.hasOwn(GESTURES, name) ? GESTURES[name] : undefined
       if (!steps || failed || gesturing) return false
       gesturing = true
+      keepAsked = hold
       try {
         if (!torqueOn) {
           await setTorque(true)
           torqueOn = true
         }
-        for (const step of [...steps, BASE]) {
+        held = undefined
+        for (const step of steps) {
           // The bus drops an occasional 120 ms reply; one retry keeps the gesture whole.
           await move(step, GESTURE_STEP_SEC).catch(() => move(step, GESTURE_STEP_SEC))
           await sleep(GESTURE_STEP_SEC * 1000)
         }
+        // "계속" may be heard after the gesture began ("최대한 위로 … 계속 들고 있어").
+        if (keepAsked) {
+          held = last = steps.at(-1)
+          return true
+        }
+        await move(BASE, GESTURE_STEP_SEC).catch(() => move(BASE, GESTURE_STEP_SEC))
+        await sleep(GESTURE_STEP_SEC * 1000)
         last = BASE
         return true
       } catch (error) {
@@ -141,6 +155,20 @@ export function createConversationMotion({ move, setTorque, now, sleep, log = ()
       } finally {
         gesturing = false
       }
+    },
+    // Back to the resting pose after a held gesture.
+    async release() {
+      if (!held) return false
+      held = undefined
+      if (!failed) await send(BASE, GESTURE_STEP_SEC)
+      return true
+    },
+    holding: () => held !== undefined,
+    // Keep the running gesture's last pose; false when no gesture is running.
+    keep() {
+      if (!gesturing) return false
+      keepAsked = true
+      return true
     },
     // Another behavior (petting) owns the servos for a while; it may release torque.
     pause(ms) {
@@ -158,6 +186,7 @@ export function createConversationMotion({ move, setTorque, now, sleep, log = ()
       torqueOn = false
       last = undefined
       listenedAt = -Infinity
+      held = undefined
     },
   }
 }

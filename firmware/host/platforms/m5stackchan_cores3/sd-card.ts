@@ -27,6 +27,25 @@ export default Object.freeze({
   read(name: string, maximumBytes: number): ArrayBuffer {
     return withSDCard((files) => readModFile(files, name, maximumBytes))
   },
+  // One small file at the card's top level; undefined when the card or the file is missing.
+  readTopLevelFile(name: string, maximumBytes: number): ArrayBuffer | undefined {
+    if (!/^[A-Za-z0-9_.-]{1,64}$/.test(name)) throw new Error('invalid filename')
+    return withSDCard((files) => {
+      let file: ReturnType<Directory['openFile']>
+      try {
+        file = files.openFile({ path: name, mode: 'r' })
+      } catch {
+        return undefined
+      }
+      try {
+        const status = file.status()
+        if (!status.isFile() || status.size <= 0 || status.size > maximumBytes) return undefined
+        return file.read(status.size, 0)
+      } finally {
+        file.close()
+      }
+    })
+  },
   xsVersionRange(): readonly [number, number, number, number] {
     const bytes = new Uint8Array(nativeXsVersionRange.call(undefined) as ArrayBuffer)
     return [bytes[0], bytes[1], bytes[2], bytes[3]]

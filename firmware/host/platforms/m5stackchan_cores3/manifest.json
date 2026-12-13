@@ -21,6 +21,8 @@
     "stackchan-sdcard": "./sd-card",
     "mod-files": "../../app/mod-files",
     "stackchan-sdroot": "./sd-root",
+    "stackchan-sd-config-plan": "./sd-config",
+    "stackchan-sd-config": "./sd-config-apply",
     "sdk-board-provider": "$(BUILD)/devices/esp32/targets/m5stack_cores3/host/provider"
   },
   "preload": ["axp2101-power-capture"],

@@ -109,6 +109,14 @@ async function main() {
     dockRuntime = startStackchanDock(Modules, loadModConfig())
     if (dockRuntime) trace('[main] Stackchan Dock started\n')
     installPlatformInputBridge()
+    // chani.json on the SD card (the user's own key, Wi-Fi and choices) goes in before anything reads them.
+    if (Modules.has('stackchan-sd-config')) {
+      try {
+        ;(Modules.importNow('stackchan-sd-config') as () => number)()
+      } catch (error) {
+        trace(`[main] chani.json not applied: ${error instanceof Error ? error.message : String(error)}\n`)
+      }
+    }
     initializeLocalization(loadPreferences(DOMAIN.ui).language)
     applyTimezone(loadPreferences(DOMAIN.time).timezone)
 

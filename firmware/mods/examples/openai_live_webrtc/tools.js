@@ -295,8 +295,8 @@ export function createTools({
       parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
       execute: async () => {
         trace('[openai-live] learn_dance asked\n')
-        reconnectSoon(() => puppet.learn())
-        return { learning: true }
+        // false: the user's own words already started the lesson.
+        return { learning: true, started: puppet.learn() }
       },
     },
     puppet && {
@@ -305,8 +305,6 @@ export function createTools({
         'Dance the head dance the user taught you (춤 춰, 배운 춤 보여 줘). Returns danced:false when nothing was taught yet.',
       parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
       execute: async () => {
-        // The dance jolts the body; keep the fall reactions quiet until it ends.
-        moments.headMovedAt = Date.now() + RECORD_MS
         const danced = await puppet.dance()
         trace(`[openai-live] dance ${danced ? 'ok' : 'none'}\n`)
         return { danced }

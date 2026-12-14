@@ -6,7 +6,7 @@ import { createFriendGreeter, FRIEND_SERVICE, HELLO, helloPayload } from 'openai
 import { createImuReaction, DIZZY_STEP_MS, DIZZY_STEPS } from 'openai-live-imu-reaction'
 import { persona } from 'openai-live-persona'
 import { createProximity } from 'openai-live-proximity'
-import { createPuppet } from 'openai-live-puppet'
+import { createPuppet, createPuppetVoice } from 'openai-live-puppet'
 import { createTiltAnswer } from 'openai-live-tilt-answer'
 import { createVision } from 'openai-live-vision'
 import Timer from 'timer'
@@ -361,10 +361,10 @@ export async function startFriends({ robot, settings, expressions, flashLed, say
   }
 }
 
-// Puppet dances (puppet.js), when the host can read the head back.
-export function startPuppet({ robot, motion, read, write }) {
+// Puppet dances (puppet.js), when the host can read the head back. Returns learn/dance/hear.
+export function startPuppet({ robot, motion, moments, reconnectSoon, read, write }) {
   if (!robot.readRotation || !motion?.perform) return undefined
-  return createPuppet({
+  const puppet = createPuppet({
     readRotation: () => robot.readRotation(),
     setTorque: (on) => robot.setTorque(on),
     perform: (steps, sec) => motion.perform(steps, sec),
@@ -373,4 +373,9 @@ export function startPuppet({ robot, motion, read, write }) {
     read,
     write,
   })
+  // The dance jolts the body; the fall reactions stay quiet until it ends.
+  const quiet = (ms) => {
+    moments.headMovedAt = Date.now() + ms
+  }
+  return createPuppetVoice({ puppet, reconnectSoon, quiet })
 }

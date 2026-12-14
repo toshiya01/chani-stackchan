@@ -306,12 +306,11 @@ export function onContextCreated(robot, options) {
     }
   }
   // Only what the user asked to remember; the words themselves never go to the log.
-  const memory = createMemory({
-    read: () => String(readPref('memory') ?? ''),
-    write: (text) => savePref('memory', text),
-  })
+  // One saved text per feature.
+  const pref = (key) => ({ read: () => String(readPref(key) ?? ''), write: (text) => savePref(key, text) })
+  const memory = createMemory(pref('memory'))
   trace(`[openai-live] memories ${memory.list().length}\n`)
-  const todos = createTodos({ read: () => String(readPref('todos') ?? ''), write: (text) => savePref('todos', text) })
+  const todos = createTodos(pref('todos'))
   trace(`[openai-live] todos ${todos.list().length}\n`)
   // Google Calendar, only when the local manifest holds the OAuth client and refresh token.
   const calendar = settings.googleCalendar?.refreshToken
@@ -352,9 +351,8 @@ export function onContextCreated(robot, options) {
   const { diary, photos } = startPhotoDiary({
     look,
     sdCard: Modules.has('stackchan-sdcard') ? Modules.importNow('stackchan-sdcard') : undefined,
-    read: () => readPref('photos'),
     reconnectSoon,
-    write: (t) => savePref('photos', t),
+    ...pref('photos'),
   })
   // Radio after the answer: the conversation closes, then the music starts at the spoken volume.
   const { radio, listenToRadio } = startRadio({
@@ -393,8 +391,7 @@ export function onContextCreated(robot, options) {
     },
   })
   const routines = createRoutines({
-    read: () => String(readPref('daily') ?? ''),
-    write: (text) => savePref('daily', text),
+    ...pref('daily'),
     later: (fn, ms) => Timer.set(fn, ms),
     cancel: (timer) => Timer.clear(timer),
     now: () => new Date(),
@@ -411,6 +408,7 @@ export function onContextCreated(robot, options) {
     add: (seconds) => trace(`[openai-live] voice timer ${seconds}s ${timers.add(seconds) ? 'ok' : 'failed'}\n`),
   })
   const songs = startSongs({ robot, sound, reconnectSoon })
+  const puppet = startPuppet({ robot, motion, moments, reconnectSoon, ...pref('dance') })
   // The AI moves the head itself instead of only saying it did.
   const tools = createTools({
     motion,
@@ -426,7 +424,7 @@ export function onContextCreated(robot, options) {
     calendar,
     look,
     photos,
-    puppet: startPuppet({ robot, motion, read: () => readPref('dance'), write: (t) => savePref('dance', t) }),
+    puppet,
     songs,
     listenToRadio,
     reconnectSoon,
@@ -460,7 +458,7 @@ export function onContextCreated(robot, options) {
     if (onVoiceFace) onVoiceFace(fragment)
     onVoiceTimer(fragment)
     onVoiceSound(fragment)
-    for (const listener of [songs, photos]) listener?.hear(fragment)
+    for (const listener of [songs, photos, puppet]) listener?.hear(fragment)
     if (fragment.role === 'user') speakUp?.heard()
   }
   let motionTimer, blinkTimer, ledTimer

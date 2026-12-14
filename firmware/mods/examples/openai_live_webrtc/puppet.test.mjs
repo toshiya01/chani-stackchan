@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createPuppet, FRAME_MS, RECORD_MS } from './puppet.js'
+import { createPuppet, createPuppetVoice, danceRequest, FRAME_MS, RECORD_MS } from './puppet.js'
 
 const setup = ({ reads = [], stored = '' } = {}) => {
   const calls = []
@@ -55,4 +55,34 @@ test('dancing replays the saved poses; nothing saved means no dance', async () =
   assert.deepEqual(calls.at(-1), ['perform', 2, FRAME_MS / 1000])
   assert.equal(await setup().puppet.dance(), false)
   assert.equal(await setup({ stored: '{bad' }).puppet.dance(), false)
+})
+
+test('what the user says about dancing', () => {
+  for (const t of ['춤 가르쳐 줄게', '내가 춤 알려 줄게', '춤 배워 볼래', '춤 따라 해 봐'])
+    assert.equal(danceRequest(t), 'learn', t)
+  for (const t of ['춤 춰', '춤춰 봐', '배운 춤 보여 줘', '춤 한번 춰 줘']) assert.equal(danceRequest(t), 'dance', t)
+  for (const t of ['어제 춤 췄어', '춤 좋아해?', '노래 불러줘']) assert.equal(danceRequest(t), undefined, t)
+})
+
+test('spoken requests learn between sessions and dance at once, each only once', async () => {
+  let t = 0
+  const jobs = []
+  const quiet = []
+  const { puppet } = setup({ stored: JSON.stringify([{ y: 0, p: 0, r: 0 }]) })
+  const voice = createPuppetVoice({
+    puppet,
+    reconnectSoon: (job) => jobs.push(job),
+    quiet: (ms) => quiet.push(ms),
+    now: () => t,
+  })
+  voice.hear({ role: 'user', delta: '춤 가르쳐 줄게' })
+  voice.hear({ role: 'assistant', delta: '좋아' })
+  assert.equal(jobs.length, 1)
+  assert.equal(voice.learn(), false) // the model's own call for the same request
+  t += 60000
+  voice.hear({ role: 'user', delta: '춤 춰' })
+  voice.hear({ role: 'assistant', delta: '간다' })
+  assert.deepEqual(quiet, [RECORD_MS])
+  assert.equal(await voice.dance(), true) // already dancing counts as danced
+  assert.equal(quiet.length, 1)
 })

@@ -38,3 +38,47 @@ export function createPuppet({ readRotation, setTorque, perform, pause, sleep, r
     },
   }
 }
+
+// What the user's own words ask for: 'learn' (춤 가르쳐 줄게), 'dance' (춤 춰) or undefined.
+export function danceRequest(text) {
+  if (!/춤/.test(text)) return undefined
+  if (/(가르쳐|알려\s*줄|배워|따라\s*해)/.test(text)) return 'learn'
+  return /(춰|보여\s*줘)/.test(text) ? 'dance' : undefined
+}
+
+const SAME_REQUEST_MS = 20000
+
+// learn()/dance() for the tools, and hear() for transcript fragments: the voice model often says
+// it will dance without calling the tool, so the user's words start it too. quiet(ms) keeps the
+// fall reactions still while the dance jolts the body.
+export function createPuppetVoice({ puppet, reconnectSoon, quiet, now = () => Date.now() }) {
+  let learnAt = -Infinity
+  let danceAt = -Infinity
+  let heard = ''
+  const learn = () => {
+    if (now() - learnAt < SAME_REQUEST_MS) return false
+    learnAt = now()
+    reconnectSoon(() => puppet.learn())
+    return true
+  }
+  const dance = async () => {
+    if (now() - danceAt < SAME_REQUEST_MS) return true
+    danceAt = now()
+    quiet(RECORD_MS)
+    return puppet.dance()
+  }
+  return {
+    learn,
+    dance,
+    hear({ role, delta }) {
+      if (role === 'user') {
+        if (typeof delta === 'string') heard = (heard + delta).slice(-200)
+        return
+      }
+      const asked = heard && danceRequest(heard)
+      heard = ''
+      if (asked === 'learn') learn()
+      else if (asked === 'dance') void dance()
+    },
+  }
+}

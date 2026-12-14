@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chani installer · 채니 설치</title>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+  <style>
+    :root { color-scheme: light dark; --accent: #ff6f91; --fg: #222; --bg: #fffaf6; --card: #fff; --muted: #666; }
+    @media (prefers-color-scheme: dark) { :root { --fg: #eee; --bg: #1b1a1f; --card: #26252b; --muted: #aaa; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 17px/1.6 system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Hiragino Sans", sans-serif; color: var(--fg); background: var(--bg); }
+    main { max-width: 640px; margin: 0 auto; padding: 32px 20px 64px; }
+    nav { display: flex; gap: 8px; justify-content: flex-end; }
+    nav button { border: 1px solid var(--muted); background: none; color: var(--fg); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+    nav button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+    h1 { font-size: 2rem; margin: 24px 0 4px; }
+    .lead { color: var(--muted); margin-top: 0; }
+    .card { background: var(--card); border-radius: 16px; padding: 24px; margin: 24px 0; box-shadow: 0 2px 12px #0001; }
+    ol { padding-left: 1.3em; }
+    li { margin: 6px 0; }
+    esp-web-install-button { display: block; margin: 16px 0 4px; }
+    esp-web-install-button button[slot="activate"] { font: inherit; font-weight: 700; font-size: 1.15rem; padding: 14px 32px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; cursor: pointer; }
+    .warn { color: #c0392b; }
+    a { color: var(--accent); }
+    small { color: var(--muted); }
+    [data-lang]:not(.on) { display: none; }
+  </style>
+</head>
+<body>
+<main>
+  <nav aria-label="Language">
+    <button data-set="ko">한국어</button><button data-set="en">English</button><button data-set="ja">日本語</button>
+  </nav>
+
+  <section data-lang="ko">
+    <h1>채니 설치</h1>
+    <p class="lead">M5Stack CoreS3 스택챈을 말하는 친구로 · v1.0.0</p>
+    <div class="card">
+      <ol>
+        <li>스택챈을 USB-C 케이블로 컴퓨터에 연결합니다.</li>
+        <li>아래 <b>설치</b>를 누르고 <b>USB JTAG/serial debug unit</b>이라고 적힌 포트를 골라 <b>연결</b>합니다.</li>
+        <li>영어 창에서 <b>Install Chani…</b> → "Erase device" 체크 해제 → <b>Next</b> → <b>Install</b>을 누릅니다.</li>
+        <li><b>Installation complete</b>가 나오면 설치 끝입니다. <b>Next</b>를 누르면 창이 닫힙니다. 스택챈 뒤의 리셋 버튼을 누릅니다. 화면이 회색이면 한 번 더 누릅니다.</li>
+      </ol>
+      <esp-web-install-button manifest="manifest.json">
+        <button slot="activate">설치</button>
+        <span slot="unsupported" class="warn">이 브라우저는 지원하지 않습니다. 컴퓨터의 크롬이나 엣지로 열어 주세요.</span>
+        <span slot="not-allowed" class="warn">https 주소에서만 설치할 수 있습니다.</span>
+      </esp-web-install-button>
+      <small>"Erase device"에 체크하면 저장된 와이파이·기억이 지워집니다. 업데이트할 때는 체크하지 마세요.</small>
+    </div>
+    <div class="card">
+      <b>설치한 다음</b>
+      <p>SD 카드 맨 위에 <code>chani.json</code>(OpenAI 키, 와이파이)을 넣고 다시 켠 뒤, 머리를 톡 치고 말을 거세요.
+        <a href="https://github.com/toshiya01/chani-stackchan/blob/main/README_ko.md">설명서 보기</a></p>
+    </div>
+  </section>
+
+  <section data-lang="en">
+    <h1>Install Chani</h1>
+    <p class="lead">Turn an M5Stack CoreS3 Stack-chan into a friend you can talk to · v1.0.0</p>
+    <div class="card">
+      <ol>
+        <li>Connect Stack-chan to this computer with a USB-C cable.</li>
+        <li>Press <b>Install</b>, pick the port named <b>USB JTAG/serial debug unit</b> and press <b>Connect</b>.</li>
+        <li>Choose <b>Install Chani…</b> → leave "Erase device" unticked → <b>Next</b> → <b>Install</b>.</li>
+        <li>At <b>Installation complete</b> you are done. Press <b>Next</b> to close the window, then press the reset button on the back. If the screen is gray, press it once more.</li>
+      </ol>
+      <esp-web-install-button manifest="manifest.json">
+        <button slot="activate">Install</button>
+        <span slot="unsupported" class="warn">This browser is not supported. Please use Chrome or Edge on a computer.</span>
+        <span slot="not-allowed" class="warn">Installing works only from an https address.</span>
+      </esp-web-install-button>
+      <small>Ticking "Erase device" deletes saved Wi-Fi and memories. Leave it off when updating.</small>
+    </div>
+    <div class="card">
+      <b>After installing</b>
+      <p>Put <code>chani.json</code> (your OpenAI key and Wi-Fi) at the top of the SD card, restart, tap the head and talk.
+        <a href="https://github.com/toshiya01/chani-stackchan#readme">Read the guide</a></p>
+    </div>
+  </section>
+
+  <section data-lang="ja">
+    <h1>チャニをインストール</h1>
+    <p class="lead">M5Stack CoreS3 ｽﾀｯｸﾁｬﾝを話し相手に · v1.0.0</p>
+    <div class="card">
+      <ol>
+        <li>ｽﾀｯｸﾁｬﾝを USB-C ケーブルでパソコンにつなぎます。</li>
+        <li>下の <b>インストール</b> を押し、<b>USB JTAG/serial debug unit</b> と書かれたポートを選んで <b>接続</b> します。</li>
+        <li>英語の画面で <b>Install Chani…</b> →「Erase device」のチェックを外す → <b>Next</b> → <b>Install</b> を押します。</li>
+        <li><b>Installation complete</b> と出たら完了です。<b>Next</b> を押すと画面が閉じます。背面のリセットボタンを押します。画面が灰色ならもう一度押します。</li>
+      </ol>
+      <esp-web-install-button manifest="manifest.json">
+        <button slot="activate">インストール</button>
+        <span slot="unsupported" class="warn">このブラウザには対応していません。パソコンの Chrome か Edge で開いてください。</span>
+        <span slot="not-allowed" class="warn">https のアドレスでのみインストールできます。</span>
+      </esp-web-install-button>
+      <small>「Erase device」にチェックすると保存した Wi-Fi や記憶が消えます。更新のときはチェックしないでください。</small>
+    </div>
+    <div class="card">
+      <b>インストールのあと</b>
+      <p>SD カードのいちばん上に <code>chani.json</code>（OpenAI キー、Wi-Fi）を置いて再起動し、頭をトンと触って話しかけてください。
+        <a href="https://github.com/toshiya01/chani-stackchan/blob/main/README_ja.md">説明書を見る</a></p>
+    </div>
+  </section>
+</main>
+<script>
+  const pick = (lang) => {
+    document.documentElement.lang = lang
+    for (const el of document.querySelectorAll('[data-lang]')) el.classList.toggle('on', el.dataset.lang === lang)
+    for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-pressed', String(b.dataset.set === lang))
+  }
+  for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => pick(b.dataset.set))
+  // After "Installation complete" → Next, ESP Web Tools returns to its menu; close the dialog instead.
+  // shortcut: relies on esp-web-tools 10.5.2 internals (_state, _installState, _closeDialog); recheck when upgrading.
+  new MutationObserver(() => {
+    const dialog = document.querySelector('ewt-install-dialog')
+    if (!dialog || dialog.chaniHooked) return
+    dialog.chaniHooked = true
+    const updated = dialog.updated.bind(dialog)
+    dialog.updated = (changed) => {
+      updated(changed)
+      if (dialog._state === 'DASHBOARD' && dialog._installState?.state === 'finished') dialog._closeDialog()
+    }
+  }).observe(document.body, { childList: true })
+  const guess = (navigator.language || 'en').slice(0, 2)
+  pick(['ko', 'ja'].includes(guess) ? guess : 'en')
+</script>
+</body>
+</html>

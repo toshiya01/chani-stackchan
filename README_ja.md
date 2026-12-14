@@ -34,8 +34,9 @@
 
 1. ｽﾀｯｸﾁｬﾝを USB でパソコンにつなぎます。
 2. Chrome か Edge で **[チャニ インストールページ](https://toshiya01.github.io/chani-stackchan/)** を開きます。
-3. **インストール** を押し、ｽﾀｯｸﾁｬﾝのポートを選んで **Install** を押します。
-4. 完了と出たら、背面のリセットボタンを一度押します。
+3. **インストール** を押し、**`USB JTAG/serial debug unit`** と書かれたポートを選んで **接続** します。
+4. 英語の画面で **Install Chani…** →「Erase device」のチェックを外す → **Next** → **Install** を押します。
+5. **Installation complete** と出たら **Next** で閉じ、背面のリセットボタンを一度押します。
 
 > インストールページは本体の設定（Wi-Fi・記憶）を消しません。まっさらにしたいときは「Erase device」にチェックを入れてください。
 

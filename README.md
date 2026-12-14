@@ -34,8 +34,9 @@ Built on the official [Stack-chan firmware](https://github.com/stack-chan/stack-
 
 1. Connect Stack-chan to your computer over USB.
 2. Open the **[Chani installer page](https://toshiya01.github.io/chani-stackchan/)** in Chrome or Edge.
-3. Press **Install**, pick Stack-chan's port, then press **Install** again.
-4. When it says done, press the reset button on the back once.
+3. Press **Install**, pick the port named **`USB JTAG/serial debug unit`** and press **Connect**.
+4. Choose **Install Chani…** → leave "Erase device" unticked → **Next** → **Install**.
+5. At **Installation complete**, press **Next** to close the window, then press the reset button on the back once.
 
 > The installer keeps the device settings (Wi-Fi, memories). For a clean install, tick "Erase device" in the installer.
 

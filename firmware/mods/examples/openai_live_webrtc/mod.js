@@ -27,8 +27,8 @@ import { createLedRing } from 'openai-live-led-ring'
 import { startNotifyServer } from 'openai-live-mcp-notify'
 import { createMemory, memoryNote } from 'openai-live-memory'
 import { createConversationMotion } from 'openai-live-motion'
-import { createPhotoDiary, diaryNote, takePhoto } from 'openai-live-photo-diary'
-import { createRadio, radioAfterAnswer } from 'openai-live-radio'
+import { diaryNote, startPhotoDiary } from 'openai-live-photo-diary'
+import { startRadio } from 'openai-live-radio'
 import { createReconnect } from 'openai-live-reconnect'
 import { createRoutines, createSpeakUp } from 'openai-live-routines'
 import { LiveSession } from 'openai-live-session'
@@ -36,6 +36,7 @@ import { withTime } from 'openai-live-time-note'
 import { createTimers, createVoiceTimer } from 'openai-live-timers'
 import { createTodos, todoNote } from 'openai-live-todos'
 import { createTools } from 'openai-live-tools'
+import { createVisitorCheck } from 'openai-live-visitor'
 import { createVoiceGesture } from 'openai-live-voice-gesture'
 import {
   chosen,
@@ -347,28 +348,21 @@ export function onContextCreated(robot, options) {
   const reconnectSoon = reconnect.soon
   const look = createCameraLook({ robot, settings, request: fetchJson })
   // Photo diary: lines on the device, photos on the SD card when there is one.
-  const sdCard = Modules.has('stackchan-sdcard') ? Modules.importNow('stackchan-sdcard') : undefined
-  const diary = createPhotoDiary({ read: () => String(readPref('photos') ?? ''), write: (t) => savePref('photos', t) })
-  const photos = look && {
-    take: () => takePhoto({ look, save: (name, jpeg) => sdCard.savePhoto(name, jpeg), diary, now: () => new Date() }),
-    forget: () => {
-      diary.clear()
-      try {
-        sdCard?.deletePhotos?.()
-      } catch {
-        // The diary lines are gone; a missing card has no photos.
-      }
-      return true
-    },
-  }
+  const { diary, photos } = startPhotoDiary({
+    look,
+    sdCard: Modules.has('stackchan-sdcard') ? Modules.importNow('stackchan-sdcard') : undefined,
+    read: () => String(readPref('photos') ?? ''),
+    write: (t) => savePref('photos', t),
+  })
   // Radio after the answer: the conversation closes, then the music starts at the spoken volume.
-  const radio = settings.radio === false ? undefined : createRadio({ webRadio: robot.audio?.webRadio, log: trace })
-  const listenToRadio = radioAfterAnswer({
-    radio,
+  const { radio, listenToRadio } = startRadio({
+    robot,
+    settings,
     stopSession: () => session.stop(),
-    setVolume: () => (robot.audio.volume = sound().volume),
+    volume: () => sound().volume,
     later: (fn, ms) => Timer.set(fn, ms),
     ms: RECONNECT_MS,
+    log: trace,
   })
   const setVoice = (voice) => {
     if (!Object.hasOwn(VOICES, voice) || voice === sound().voice) return false
@@ -599,6 +593,16 @@ export function onContextCreated(robot, options) {
   }
   // Front proximity sensor: Stack-chan perks up when a hand or face comes close; proximity:false turns it off.
   const nightWatch = startNightMode(senses)
+  // Something close → one photo → greet if a person is there (visitorPhoto: true turns it on).
+  const visitor =
+    settings.visitorPhoto === true && look
+      ? createVisitorCheck({
+          look: (question) => look(question),
+          greet: () => speakUp?.('누가 가까이 왔어. 반갑게 짧게 인사해.'),
+          now: () => Date.now(),
+          ready: () => !session?.active && !reconnect.busy() && !radio?.playing(),
+        })
+      : undefined
   startProximity({
     settings,
     busy: () => !!session?.active,
@@ -613,6 +617,7 @@ export function onContextCreated(robot, options) {
           .tone(1319, 110)
           .then(() => robot.audio.tone(1760, 160))
           .catch(() => {})
+      void visitor?.().then((seen) => seen && trace('[openai-live] visitor greeted\n'))
     },
   })
   session = new LiveSession({

@@ -61,3 +61,21 @@ export async function takePhoto({ look, save, diary, now }) {
     onCard ? '' : 'SD 카드에는 저장하지 못했다고도 알려 줘. '
   }찍었다고 짧게 말해.`
 }
+
+// The diary for this robot: lines in device preferences, photos on the SD card when there is one.
+export function startPhotoDiary({ look, sdCard, read, write }) {
+  const diary = createPhotoDiary({ read, write })
+  const photos = look && {
+    take: () => takePhoto({ look, save: (name, jpeg) => sdCard.savePhoto(name, jpeg), diary, now: () => new Date() }),
+    forget: () => {
+      diary.clear()
+      try {
+        sdCard?.deletePhotos?.()
+      } catch {
+        // The diary lines are gone; a missing card has no photos.
+      }
+      return true
+    },
+  }
+  return { diary, photos }
+}

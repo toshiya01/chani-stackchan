@@ -31,7 +31,8 @@ test('learning relaxes the head, records the hand-moved poses and saves them', a
     ],
   })
   const note = await puppet.learn()
-  assert.deepEqual(calls[0], ['pause', RECORD_MS + 2000])
+  assert.equal(calls[0][0], 'pause')
+  assert.ok(calls[0][1] > RECORD_MS)
   assert.deepEqual(calls[1], ['torque', false])
   const frames = JSON.parse(stored())
   assert.equal(frames.length, RECORD_MS / FRAME_MS)
@@ -85,4 +86,21 @@ test('spoken requests learn between sessions and dance at once, each only once',
   assert.deepEqual(quiet, [RECORD_MS])
   assert.equal(await voice.dance(), true) // already dancing counts as danced
   assert.equal(quiet.length, 1)
+})
+
+test('a servo that never answers cannot stall the lesson', async () => {
+  const never = new Promise(() => {})
+  let text = ''
+  const puppet = createPuppet({
+    readRotation: () => never,
+    setTorque: () => never,
+    perform: async () => true,
+    pause: () => {},
+    sleep: async () => {},
+    read: () => text,
+    write: (t) => {
+      text = t
+    },
+  })
+  assert.match(await puppet.learn(), /못/)
 })

@@ -3,9 +3,15 @@
 // One dance is kept on the device.
 export const FRAME_MS = 250
 export const RECORD_MS = 8000
+const SETTLE_MS = 1500
+const REPLY_MS = 400
 const round = (n) => Math.round(n * 1000) / 1000
 
 export function createPuppet({ readRotation, setTorque, perform, pause, sleep, read, write }) {
+  const log = (text) => globalThis.trace?.(`[openai-live] ${text}\n`)
+  // The bus sometimes drops a reply and the host never calls back; give up on that one and go on.
+  const answered = (asking) =>
+    Promise.race([Promise.resolve(asking).catch(() => undefined), sleep(REPLY_MS).then(() => undefined)])
   const load = () => {
     try {
       const frames = JSON.parse(read() || '[]')
@@ -17,17 +23,22 @@ export function createPuppet({ readRotation, setTorque, perform, pause, sleep, r
   return {
     // Resolves what Chani should say afterwards.
     async learn() {
-      pause(RECORD_MS + 2000)
-      await setTorque(false)
+      pause(SETTLE_MS + RECORD_MS + 2000)
+      // The closing conversation is still parking the head; the servo bus takes one talker at a time.
+      await sleep(SETTLE_MS)
+      log('dance lesson start')
+      await answered(setTorque(false))
       const frames = []
       for (let t = 0; t < RECORD_MS; t += FRAME_MS) {
-        const result = await readRotation().catch(() => undefined)
+        const result = await answered(readRotation())
         if (result?.success) {
           const { y, p, r } = result.value
           frames.push({ y: round(y), p: round(p), r: round(r ?? 0) })
         }
         await sleep(FRAME_MS)
       }
+      await answered(setTorque(true))
+      log(`dance lesson frames ${frames.length}`)
       if (frames.length < 4) return '고개 움직임을 읽지 못해서 춤을 못 배웠어. 미안하다고 짧게 말해.'
       write(JSON.stringify(frames))
       return '방금 사용자가 손으로 움직여 준 고개 춤을 다 기억했어. 기억했다고, "춤 춰" 하면 춘다고 짧게 말해.'

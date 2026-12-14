@@ -1,5 +1,8 @@
 // Reconnect after the answer (new voice, calendar save, photo); one at a time, asking again
 // moves the timer. A job runs between the two sessions and resolves what Chani should then say.
+const JOB_MS = 60000
+const STUCK_NOTE = '방금 하려던 일이 중간에 멈춰서 끝내지 못했어. 미안하다고 짧게 말해.'
+
 export function createReconnect({ session, calendar, later, cancel, ms }) {
   let timer
   let busy = false
@@ -25,7 +28,18 @@ export function createReconnect({ session, calendar, later, cancel, ms }) {
         }
         const running = jobs
         jobs = []
-        for (const run of running) notes.push(await run())
+        // A job that never finishes must not keep the conversation from coming back.
+        for (const run of running) {
+          const late = new Promise((resolve) => later(() => resolve(STUCK_NOTE), JOB_MS))
+          notes.push(
+            await Promise.race([
+              Promise.resolve()
+                .then(run)
+                .catch(() => STUCK_NOTE),
+              late,
+            ]),
+          )
+        }
         connected = await session.start()
       } finally {
         busy = false

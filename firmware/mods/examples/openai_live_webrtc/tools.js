@@ -8,6 +8,7 @@ import { HAND_ANIMATIONS } from 'openai-live-hands'
 import { MAX_MEMORIES } from 'openai-live-memory'
 import { GESTURES } from 'openai-live-motion'
 import { STATIONS } from 'openai-live-radio'
+import { SONGS, singSong } from 'openai-live-songs'
 import { secondsUntil } from 'openai-live-timers'
 import { MAX_TODOS } from 'openai-live-todos'
 import { levelFor, VOICES, VOLUME_LEVELS } from 'openai-live-voice-settings'
@@ -29,6 +30,7 @@ export function createTools({
   calendar,
   look,
   photos,
+  sing,
   listenToRadio,
   reconnectSoon,
   timers,
@@ -284,6 +286,25 @@ export function createTools({
         'Delete every photo and line in the photo diary (사진 다 지워, 사진 일기 지워). Ask once to make sure before calling.',
       parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
       execute: async () => ({ deleted: photos.forget() }),
+    },
+    sing && {
+      name: 'sing_song',
+      description: `Sing a song with your own singing voice (노래 불러줘, 생일 축하 노래 불러줘). The conversation pauses for the song and comes back after it. You hum the tune on "라라라", so first say which song and that you will hum it. Songs: ${Object.entries(
+        SONGS,
+      )
+        .map(([key, { label }]) => `${key} (${label})`)
+        .join(', ')}.`,
+      parameters: {
+        type: 'object',
+        properties: { song: { type: 'string', enum: Object.keys(SONGS) } },
+        required: ['song'],
+        additionalProperties: false,
+      },
+      execute: async ({ song }) => {
+        trace(`[openai-live] sing ${song}\n`)
+        reconnectSoon(() => singSong({ sing, name: song }))
+        return { singing: true }
+      },
     },
     listenToRadio && {
       name: 'play_radio',

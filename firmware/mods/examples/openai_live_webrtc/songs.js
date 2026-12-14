@@ -1,0 +1,53 @@
+// Singing with the host's stackchan-voice engine (robot.audio.sing). It sings Japanese mora
+// only, so Korean words would come out garbled: the tunes are hummed on "ra" and Chani
+// talks about them afterwards. Public-domain melodies only.
+// "C4 G4:2" → [['C4', 1, 'ra'], ['G4', 2, 'ra']]; ":beats" defaults to one beat.
+const hum = (lines) =>
+  lines
+    .join(' ')
+    .split(' ')
+    .map((token) => {
+      const [note, beats] = token.split(':')
+      const length = Number(beats ?? 1)
+      return note === 'R' ? ['R', length] : [note, length, 'ra']
+    })
+
+export const SONGS = {
+  star: {
+    label: '반짝반짝 작은 별',
+    bpm: 110,
+    notes: hum([
+      'C4 C4 G4 G4 A4 A4 G4:2',
+      'F4 F4 E4 E4 D4 D4 C4:2',
+      'G4 G4 F4 F4 E4 E4 D4:2',
+      'G4 G4 F4 F4 E4 E4 D4:2',
+      'C4 C4 G4 G4 A4 A4 G4:2',
+      'F4 F4 E4 E4 D4 D4 C4:2',
+    ]),
+  },
+  birthday: {
+    label: '생일 축하 노래',
+    bpm: 100,
+    notes: hum([
+      'G4:0.75 G4:0.25 A4 G4 C5 B4:2',
+      'G4:0.75 G4:0.25 A4 G4 D5 C5:2',
+      'G4:0.75 G4:0.25 G5 E5 C5 B4 A4:2',
+      'F5:0.75 F5:0.25 E5 C5 D5 C5:2',
+    ]),
+  },
+}
+
+export const score = (bpm, notes) =>
+  notes.map(([note, beats, syllable = '']) => `#${note},${Math.round((beats * 60000) / bpm)}${syllable}`).join('')
+
+// sing(koe) is robot.audio.sing. Resolves what Chani should say once the song is over.
+export async function singSong({ sing, name }) {
+  const song = SONGS[name] ?? SONGS.star
+  try {
+    const result = await sing(score(song.bpm, song.notes))
+    if (result?.success) return `방금 "${song.label}"을 랄랄라로 불렀어. 어땠냐고 짧게 물어봐.`
+  } catch {
+    // Reported below.
+  }
+  return '노래를 부르려 했는데 목이 잘 안 나와서 못 불렀어. 미안하다고 짧게 말해.'
+}

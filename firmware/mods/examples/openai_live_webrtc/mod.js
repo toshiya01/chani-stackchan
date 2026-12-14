@@ -423,6 +423,7 @@ export function onContextCreated(robot, options) {
     calendar,
     look,
     photos,
+    sing: robot.audio?.sing && ((koe) => robot.audio.sing(koe)),
     listenToRadio,
     reconnectSoon,
     timers,

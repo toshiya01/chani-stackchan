@@ -7,6 +7,7 @@ registerHooks({
     const targets = {
       'stackchan-sdroot': './__tests__/sd-root-stub.mjs',
       'mod-files': '../../app/mod-files.ts',
+      'photo-files': '../../app/photo-files.ts',
     }
     if (targets[specifier]) return { url: new URL(targets[specifier], import.meta.url).href, shortCircuit: true }
     return nextResolve(specifier, context)

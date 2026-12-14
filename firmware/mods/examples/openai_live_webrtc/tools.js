@@ -28,6 +28,7 @@ export function createTools({
   todos,
   calendar,
   look,
+  photos,
   listenToRadio,
   reconnectSoon,
   timers,
@@ -265,6 +266,24 @@ export function createTools({
         })
         return { looking: true }
       },
+    },
+    photos && {
+      name: 'keep_photo',
+      description:
+        'Take a photo with your camera and keep it in your photo diary (이거 찍어 둬, 사진 찍어 줘, 기억해 둬 while showing something). The conversation reconnects a few seconds later; first say you will take it.',
+      parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
+      execute: async () => {
+        trace('[openai-live] keep_photo asked\n')
+        reconnectSoon(photos.take)
+        return { taking: true }
+      },
+    },
+    photos && {
+      name: 'forget_photos',
+      description:
+        'Delete every photo and line in the photo diary (사진 다 지워, 사진 일기 지워). Ask once to make sure before calling.',
+      parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
+      execute: async () => ({ deleted: photos.forget() }),
     },
     listenToRadio && {
       name: 'play_radio',

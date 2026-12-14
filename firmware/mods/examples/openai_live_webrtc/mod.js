@@ -27,7 +27,9 @@ import { createLedRing } from 'openai-live-led-ring'
 import { startNotifyServer } from 'openai-live-mcp-notify'
 import { createMemory, memoryNote } from 'openai-live-memory'
 import { createConversationMotion } from 'openai-live-motion'
+import { createPhotoDiary, diaryNote, takePhoto } from 'openai-live-photo-diary'
 import { createRadio, radioAfterAnswer } from 'openai-live-radio'
+import { createReconnect } from 'openai-live-reconnect'
 import { createRoutines, createSpeakUp } from 'openai-live-routines'
 import { LiveSession } from 'openai-live-session'
 import { withTime } from 'openai-live-time-note'
@@ -335,41 +337,30 @@ export function onContextCreated(robot, options) {
     trace(`[openai-live] volume ${level}\n`)
     return true
   }
-  // Reconnect after the answer (new voice, calendar save, photo); one at a time, asking again moves the timer.
-  let reconnectTimer
-  let reconnecting = false
-  let reconnectJobs = []
-  // job (optional) runs between the two sessions and resolves what Stack-chan should then say.
-  const reconnectSoon = (job) => {
-    if (job) reconnectJobs = [...reconnectJobs, job]
-    if (reconnectTimer !== undefined) Timer.clear(reconnectTimer)
-    reconnectTimer = Timer.set(async () => {
-      reconnectTimer = undefined
-      // No other request may start in the gap between the two sessions.
-      reconnecting = true
-      const notes = []
-      let connected = false
-      try {
-        await session.stop()
-        if (calendar?.pending()) {
-          await calendar.refresh()
-          notes.push(
-            calendar.pending()
-              ? '방금 부탁받은 일정을 캘린더에 넣지 못했어. 대화가 끝나면 다시 해 보겠다고 짧게 말해.'
-              : '방금 부탁받은 일정을 구글 캘린더에 넣었어. 넣었다고 짧게 알려 줘.',
-          )
-        }
-        const jobs = reconnectJobs
-        reconnectJobs = []
-        for (const run of jobs) notes.push(await run())
-        connected = await session.start()
-      } finally {
-        reconnecting = false
-      }
-      if (connected && notes.length) session.say(notes.join(' '))
-    }, RECONNECT_MS)
-  }
+  const reconnect = createReconnect({
+    session: { stop: () => session.stop(), start: () => session.start(), say: (t) => session.say(t) },
+    calendar,
+    later: (fn, ms) => Timer.set(fn, ms),
+    cancel: (timer) => Timer.clear(timer),
+    ms: RECONNECT_MS,
+  })
+  const reconnectSoon = reconnect.soon
   const look = createCameraLook({ robot, settings, request: fetchJson })
+  // Photo diary: lines on the device, photos on the SD card when there is one.
+  const sdCard = Modules.has('stackchan-sdcard') ? Modules.importNow('stackchan-sdcard') : undefined
+  const diary = createPhotoDiary({ read: () => String(readPref('photos') ?? ''), write: (t) => savePref('photos', t) })
+  const photos = look && {
+    take: () => takePhoto({ look, save: (name, jpeg) => sdCard.savePhoto(name, jpeg), diary, now: () => new Date() }),
+    forget: () => {
+      diary.clear()
+      try {
+        sdCard?.deletePhotos?.()
+      } catch {
+        // The diary lines are gone; a missing card has no photos.
+      }
+      return true
+    },
+  }
   // Radio after the answer: the conversation closes, then the music starts at the spoken volume.
   const radio = settings.radio === false ? undefined : createRadio({ webRadio: robot.audio?.webRadio, log: trace })
   const listenToRadio = radioAfterAnswer({
@@ -437,6 +428,7 @@ export function onContextCreated(robot, options) {
     todos,
     calendar,
     look,
+    photos,
     listenToRadio,
     reconnectSoon,
     timers,
@@ -525,9 +517,9 @@ export function onContextCreated(robot, options) {
       : createWeather({ fetchJson, now: () => Date.now(), city: weatherCity(settings.weatherCity), log: trace })
   // One request at a time, and none while a conversation is on.
   refreshOnline = async () => {
-    if (session?.active || reconnecting) return
+    if (session?.active || reconnect.busy()) return
     await weather?.refresh()
-    if (!session?.active && !reconnecting) await calendar?.refresh()
+    if (!session?.active && !reconnect.busy()) await calendar?.refresh()
   }
   if (weather || calendar)
     Timer.set(() => {
@@ -640,7 +632,7 @@ export function onContextCreated(robot, options) {
       Object.create(settings, { voice: { get: () => sound().voice }, volume: { get: () => sound().volume } }),
       undefined,
       () =>
-        `${weather?.note() ?? ''}${battery ? batteryNote(battery.level()) : ''}${roleNote(faceName)}${voiceNote(sound())}${memoryNote(memory.list())}${todoNote(todos.list())}${calendar?.note() ?? ''}`,
+        `${weather?.note() ?? ''}${battery ? batteryNote(battery.level()) : ''}${roleNote(faceName)}${voiceNote(sound())}${memoryNote(memory.list())}${diaryNote(diary.list())}${todoNote(todos.list())}${calendar?.note() ?? ''}`,
     ),
     tools,
     onTranscript,
@@ -650,7 +642,7 @@ export function onContextCreated(robot, options) {
       const active = ['connecting', 'connected', 'closing'].includes(state)
       if (!active) flushPrefs()
       // Events asked for during the conversation go to the calendar now.
-      if (!active && !reconnecting && calendar?.pending()) Timer.set(() => void refreshOnline?.(), CALENDAR_SAVE_MS)
+      if (!active && !reconnect.busy() && calendar?.pending()) Timer.set(() => void refreshOnline?.(), CALENDAR_SAVE_MS)
       // Opt-in audio stats every 2 s (config openaiLive.diagnostics: true); read with diag_log.py
       if (settings.diagnostics && state === 'connected' && globalThis.__diagTimer === undefined) {
         globalThis.__diagTimer = Timer.repeat(() => {

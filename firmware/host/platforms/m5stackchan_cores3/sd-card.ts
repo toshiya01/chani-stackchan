@@ -1,5 +1,6 @@
 import type { Directory } from 'embedded:storage/files'
 import { listModFiles, readModFile } from 'mod-files'
+import { deletePhotos, listPhotos, savePhoto } from 'photo-files'
 import openSDRoot from 'stackchan-sdroot'
 
 let files: Directory | undefined
@@ -45,6 +46,16 @@ export default Object.freeze({
         file.close()
       }
     })
+  },
+  // Photos in the card's chani-photos folder (see photo-files).
+  savePhoto(name: string, jpeg: ArrayBuffer): boolean {
+    return withSDCard((files) => savePhoto(files, name, jpeg))
+  },
+  listPhotos(): string[] {
+    return withSDCard(listPhotos)
+  },
+  deletePhotos(): number {
+    return withSDCard(deletePhotos)
   },
   xsVersionRange(): readonly [number, number, number, number] {
     const bytes = new Uint8Array(nativeXsVersionRange.call(undefined) as ArrayBuffer)

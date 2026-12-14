@@ -44,12 +44,14 @@ export function visionAnswer(reply) {
 // capture() resolves { buffer, width, height, close }, encode() makes the JPEG,
 // base64() its text form and request() sends it. Resolves the answer, or '' on any failure.
 export function createVision({ capture, encode, base64, request, settings, log = () => {} }) {
-  return async function look(question) {
+  // keep (optional) receives the JPEG, for the photo diary.
+  return async function look(question, keep) {
     let frame
     try {
       frame = await capture(PHOTO)
       if (!frame) throw new Error('no frame')
       const jpeg = encode(frame.buffer, frame.width, frame.height, PHOTO.quality)
+      keep?.(jpeg)
       frame.close?.()
       frame = undefined
       const answer = visionAnswer(

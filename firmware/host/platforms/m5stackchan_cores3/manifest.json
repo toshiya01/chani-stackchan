@@ -20,6 +20,7 @@
     "setup/m5stackchan-power": "./setup-target",
     "stackchan-sdcard": "./sd-card",
     "mod-files": "../../app/mod-files",
+    "photo-files": "../../app/photo-files",
     "stackchan-sdroot": "./sd-root",
     "stackchan-sd-config-plan": "./sd-config",
     "stackchan-sd-config": "./sd-config-apply",

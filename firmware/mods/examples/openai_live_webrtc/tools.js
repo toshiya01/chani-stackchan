@@ -278,8 +278,8 @@ export function createTools({
       parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
       execute: async () => {
         trace('[openai-live] keep_photo asked\n')
-        reconnectSoon(photos.take)
-        return { taking: true }
+        // false: the user's own words already started this photo.
+        return { taking: true, started: photos.request() }
       },
     },
     photos && {

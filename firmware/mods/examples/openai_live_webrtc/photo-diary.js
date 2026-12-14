@@ -62,11 +62,43 @@ export async function takePhoto({ look, save, diary, now }) {
   }찍었다고 짧게 말해.`
 }
 
+// "이거 찍어 둬" in the user's own words. "뭐 찍었어?" (a question about the diary) is not one.
+export const photoRequest = (text) => /찍어\s*(둬|줘|놔|봐|두|주)/.test(text) && !/도장/.test(text)
+
+const SAME_REQUEST_MS = 30000
+
 // The diary for this robot: lines in device preferences, photos on the SD card when there is one.
-export function startPhotoDiary({ look, sdCard, read, write }) {
-  const diary = createPhotoDiary({ read, write })
+// photos.request() takes one after the answer; photos.hear() takes transcript fragments and does the
+// same from the user's words, because the voice model often says "찍었어" without calling the tool.
+export function startPhotoDiary({ look, sdCard, read, write, reconnectSoon, now = () => Date.now() }) {
+  const diary = createPhotoDiary({ read: () => String(read() ?? ''), write })
+  // Counts only; the lines themselves never go to the log.
+  const log = (text) => globalThis.trace?.(`[openai-live] ${text}\n`)
+  log(`photo diary ${diary.list().length}`)
+  let askedAt = -Infinity
+  let heard = ''
+  const request = () => {
+    if (now() - askedAt < SAME_REQUEST_MS) return false
+    askedAt = now()
+    reconnectSoon(async () => {
+      const save = (name, jpeg) => sdCard.savePhoto(name, jpeg)
+      const note = await takePhoto({ look, save, diary, now: () => new Date() })
+      log(`photo taken, diary ${diary.list().length}${/SD 카드/.test(note) ? ', not on card' : ''}`)
+      return note
+    })
+    return true
+  }
   const photos = look && {
-    take: () => takePhoto({ look, save: (name, jpeg) => sdCard.savePhoto(name, jpeg), diary, now: () => new Date() }),
+    request,
+    hear({ role, delta }) {
+      if (role === 'user') {
+        if (typeof delta === 'string') heard = (heard + delta).slice(-200)
+        return
+      }
+      const asked = heard && photoRequest(heard)
+      heard = ''
+      if (asked) request()
+    },
     forget: () => {
       diary.clear()
       try {

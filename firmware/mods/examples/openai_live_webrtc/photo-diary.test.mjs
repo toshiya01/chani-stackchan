@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createPhotoDiary, diaryNote, MAX_ENTRIES, photoName, takePhoto } from './photo-diary.js'
+import {
+  createPhotoDiary,
+  diaryNote,
+  MAX_ENTRIES,
+  photoName,
+  photoRequest,
+  startPhotoDiary,
+  takePhoto,
+} from './photo-diary.js'
 
 const store = () => {
   let text = ''
@@ -65,4 +73,32 @@ test('without a card the diary still gets the line; a failed look says so', asyn
   assert.equal(diary.list().length, 1)
   const bad = await takePhoto({ look: async () => '', save: () => {}, diary, now: () => new Date() })
   assert.match(bad, /못 찍었어/)
+})
+
+test('a spoken request takes the photo once, even if the model also calls the tool', () => {
+  let t = 0
+  const jobs = []
+  const { photos } = startPhotoDiary({
+    look: async () => '컵',
+    sdCard: undefined,
+    read: () => '',
+    write: () => {},
+    reconnectSoon: (job) => jobs.push(job),
+    now: () => t,
+  })
+  photos.hear({ role: 'user', delta: '이거 찍어 ' })
+  photos.hear({ role: 'user', delta: '둬' })
+  assert.equal(jobs.length, 0)
+  photos.hear({ role: 'assistant', delta: '찍을게' })
+  assert.equal(jobs.length, 1)
+  assert.equal(photos.request(), false)
+  t += 60000
+  assert.equal(photos.request(), true)
+})
+
+test('only asking to take a photo counts', () => {
+  for (const yes of ['이거 찍어 둬', '사진 찍어 줘', '이것 좀 찍어놔', '사진 한 장 찍어 봐'])
+    assert.equal(photoRequest(yes), true, yes)
+  for (const no of ['오늘 뭐 찍었어?', '어제 사진 찍었는데', '도장 찍어야 해', '사진 다 지워'])
+    assert.equal(photoRequest(no), false, no)
 })

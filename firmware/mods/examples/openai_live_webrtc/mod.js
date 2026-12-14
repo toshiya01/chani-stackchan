@@ -349,11 +349,11 @@ export function onContextCreated(robot, options) {
   })
   const reconnectSoon = reconnect.soon
   const look = createCameraLook({ robot, settings, request: fetchJson })
-  // Photo diary: lines on the device, photos on the SD card when there is one.
   const { diary, photos } = startPhotoDiary({
     look,
     sdCard: Modules.has('stackchan-sdcard') ? Modules.importNow('stackchan-sdcard') : undefined,
-    read: () => String(readPref('photos') ?? ''),
+    read: () => readPref('photos'),
+    reconnectSoon,
     write: (t) => savePref('photos', t),
   })
   // Radio after the answer: the conversation closes, then the music starts at the spoken volume.
@@ -460,7 +460,7 @@ export function onContextCreated(robot, options) {
     if (onVoiceFace) onVoiceFace(fragment)
     onVoiceTimer(fragment)
     onVoiceSound(fragment)
-    songs?.hear(fragment)
+    for (const listener of [songs, photos]) listener?.hear(fragment)
     if (fragment.role === 'user') speakUp?.heard()
   }
   let motionTimer, blinkTimer, ledTimer

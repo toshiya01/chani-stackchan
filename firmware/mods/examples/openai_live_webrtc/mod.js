@@ -16,6 +16,7 @@ import {
   startScreenSaver,
   withSdSettings,
 } from 'openai-live-device-senses'
+import { addSessionButtons, MUTE, SESSION } from 'openai-live-drawer-buttons'
 import { createExpressionCues, createExpressions } from 'openai-live-expression'
 import { CARD_ROLES, cardFace, createVoiceFace, FACES, roleNote } from 'openai-live-face-switch'
 import { createFaceTouch, STATUS_BAR_HEIGHT } from 'openai-live-face-touch'
@@ -25,6 +26,7 @@ import { fetchJson } from 'openai-live-https-json'
 import { createLedRing } from 'openai-live-led-ring'
 import { createMemory, memoryNote } from 'openai-live-memory'
 import { createConversationMotion } from 'openai-live-motion'
+import { createRadio, radioAfterAnswer } from 'openai-live-radio'
 import { createRoutines, createSpeakUp } from 'openai-live-routines'
 import { LiveSession } from 'openai-live-session'
 import { withTime } from 'openai-live-time-note'
@@ -45,8 +47,6 @@ import { createWeather, weatherCity } from 'openai-live-weather'
 import { Content } from 'piu/MC'
 import Timer from 'timer'
 
-const SESSION = 'openai-live:session'
-const MUTE = 'openai-live:mute'
 const MOTION_INTERVAL_MS = 300
 const LED_INTERVAL_MS = 200
 const PETTING_PAUSE_MS = 4000
@@ -96,7 +96,6 @@ export function onContextCreated(robot, options) {
   const power = Modules.importNow('network-power')
   const levels = Modules.has('io-performance') ? Modules.importNow('io-performance') : undefined
   const drawer = robot.ui.drawer
-  let changingMute = false
   let mouthTimer,
     lastMouth = 0
   function updateMouth(value) {
@@ -368,6 +367,15 @@ export function onContextCreated(robot, options) {
     }, RECONNECT_MS)
   }
   const look = createCameraLook({ robot, settings, request: fetchJson })
+  // Radio after the answer: the conversation closes, then the music starts at the spoken volume.
+  const radio = settings.radio === false ? undefined : createRadio({ webRadio: robot.audio?.webRadio, log: trace })
+  const listenToRadio = radioAfterAnswer({
+    radio,
+    stopSession: () => session.stop(),
+    setVolume: () => (robot.audio.volume = sound().volume),
+    later: (fn, ms) => Timer.set(fn, ms),
+    ms: RECONNECT_MS,
+  })
   const setVoice = (voice) => {
     if (!Object.hasOwn(VOICES, voice) || voice === sound().voice) return false
     picked = { ...picked, voice }
@@ -426,6 +434,7 @@ export function onContextCreated(robot, options) {
     todos,
     calendar,
     look,
+    listenToRadio,
     reconnectSoon,
     timers,
     routines,
@@ -768,31 +777,7 @@ export function onContextCreated(robot, options) {
   else if (touchPanel) touchPanel.onEvent = onHeadTouch
   // The host draws Hangul only when its display language is Korean.
   const korean = Modules.has('localization') && Modules.importNow('localization').getLocalizationLanguage?.() === 'ko'
-  drawer.addDrawerButton({
-    key: SESSION,
-    label: korean ? '대화' : 'OpenAI 会話',
-    kind: 'toggle',
-    initialState: false,
-    callback: () => {
-      if (session.active) void session.stop()
-      else void session.start()
-    },
-  })
-  drawer.addDrawerButton({
-    key: MUTE,
-    label: korean ? '마이크 끄기' : 'マイクミュート',
-    kind: 'toggle',
-    initialState: false,
-    callback: () => {
-      if (changingMute) return
-      changingMute = true
-      const muted = !session.active?.conversation?.muted
-      void session.setMuted(muted).then((value) => {
-        changingMute = false
-        drawer.setDrawerButtonState(MUTE, value)
-      })
-    },
-  })
+  addSessionButtons({ drawer, session, korean })
 }
 
 export function onClose() {

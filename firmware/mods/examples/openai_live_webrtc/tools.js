@@ -7,6 +7,7 @@ import { playRps, THROWS } from 'openai-live-games'
 import { HAND_ANIMATIONS } from 'openai-live-hands'
 import { MAX_MEMORIES } from 'openai-live-memory'
 import { GESTURES } from 'openai-live-motion'
+import { STATIONS } from 'openai-live-radio'
 import { secondsUntil } from 'openai-live-timers'
 import { MAX_TODOS } from 'openai-live-todos'
 import { levelFor, VOICES, VOLUME_LEVELS } from 'openai-live-voice-settings'
@@ -27,6 +28,7 @@ export function createTools({
   todos,
   calendar,
   look,
+  listenToRadio,
   reconnectSoon,
   timers,
   routines,
@@ -262,6 +264,24 @@ export function createTools({
             : '방금 카메라로 보려고 했는데 잘 안 보였어. 다시 보여 달라고 짧게 말해.'
         })
         return { looking: true }
+      },
+    },
+    listenToRadio && {
+      name: 'play_radio',
+      description: `Play internet radio (라디오 틀어줘, 음악 들려줘, 잔잔한 거 틀어줘). The conversation ends a few seconds later and the music starts; a tap on the head stops it. First say briefly which one you will play and that a head tap stops it. Stations: ${Object.entries(
+        STATIONS,
+      )
+        .map(([key, { label }]) => `${key} (${label})`)
+        .join(', ')}.`,
+      parameters: {
+        type: 'object',
+        properties: { station: { type: 'string', enum: Object.keys(STATIONS) } },
+        required: ['station'],
+        additionalProperties: false,
+      },
+      execute: async ({ station }) => {
+        listenToRadio(station)
+        return { starting: true }
       },
     },
     {

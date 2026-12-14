@@ -135,13 +135,14 @@ export function withSdSettings(config) {
   } catch {
     card = {}
   }
+  // Names fall back to the build's config (the card may only hold the key).
   const merged = { ...config, ...card }
   if (card.apiKey) trace('[openai-live] using the key from chani.json\n')
   merged.instructions = card.instructions
-    ? persona({ ...card, extra: card.instructions, calendar: !!merged.googleCalendar?.refreshToken })
+    ? persona({ ...merged, extra: card.instructions, calendar: !!merged.googleCalendar?.refreshToken })
     : config.instructions && !card.robotName && !card.userName
       ? config.instructions
-      : persona({ ...card, calendar: !!merged.googleCalendar?.refreshToken })
+      : persona({ ...merged, calendar: !!merged.googleCalendar?.refreshToken })
   return merged
 }
 

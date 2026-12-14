@@ -31,3 +31,9 @@ export function createVisitorCheck({ look, greet, now, ready }) {
     }
   }
 }
+
+// The check for this robot; undefined unless visitorPhoto is on and the camera works.
+export const startVisitor = ({ settings, look, greet, ready }) =>
+  settings.visitorPhoto === true && look
+    ? createVisitorCheck({ look: (question) => look(question), greet, now: () => Date.now(), ready })
+    : undefined

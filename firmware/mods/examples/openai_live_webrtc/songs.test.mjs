@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { SONGS, score, singSong, singVolume } from './songs.js'
+import { SONGS, score, singSong, singVolume, songRequest, startSongs } from './songs.js'
 
 test('a score is koe notation, one note per syllable', () => {
   assert.equal(
@@ -40,4 +40,33 @@ test('singing takes a small 0-1 share of the spoken 0.2-2 volume', () => {
   assert.ok(Math.abs(singVolume(1.2) - 0.18) < 1e-9)
   assert.equal(singVolume(2), 0.3)
   assert.equal(singVolume(0.1), 0.03)
+})
+
+test('a spoken request sings once, even if the model also calls the tool', async () => {
+  let t = 0
+  const jobs = []
+  const songs = startSongs({
+    robot: { audio: { sing: async () => ({ success: true }) } },
+    sound: () => ({ volume: 1.2 }),
+    reconnectSoon: (job) => jobs.push(job),
+    now: () => t,
+  })
+  for (const delta of ['생일 축하 ', '노래 불러줘']) songs.hear({ role: 'user', delta })
+  assert.equal(jobs.length, 0) // waits until the user has finished
+  songs.hear({ role: 'assistant', delta: '랄랄라로' })
+  assert.equal(jobs.length, 1)
+  assert.equal(songs.request('star'), false) // the model's own call for the same request
+  assert.match(await jobs[0](), /생일 축하/)
+  t += 60000
+  assert.equal(songs.request('star'), true)
+  assert.equal(jobs.length, 2)
+})
+
+test('talk about songs is not a request, and no singing voice means no songs', () => {
+  assert.equal(songRequest('어제 노래방 갔어'), undefined)
+  assert.equal(songRequest('이 노래 누가 불렀어?'), undefined)
+  assert.equal(songRequest('노래 불러줘'), 'star')
+  assert.equal(songRequest('노래 한 곡 해 줘'), 'star')
+  assert.equal(songRequest('생일 축하 노래 불러 줄래'), 'birthday')
+  assert.equal(startSongs({ robot: { audio: {} }, sound: () => ({}), reconnectSoon: () => {} }), undefined)
 })

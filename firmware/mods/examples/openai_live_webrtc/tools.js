@@ -9,7 +9,7 @@ import { MAX_MEMORIES } from 'openai-live-memory'
 import { GESTURES } from 'openai-live-motion'
 import { RECORD_MS } from 'openai-live-puppet'
 import { STATIONS } from 'openai-live-radio'
-import { SONGS, singSong, singVolume } from 'openai-live-songs'
+import { SONGS } from 'openai-live-songs'
 import { secondsUntil } from 'openai-live-timers'
 import { MAX_TODOS } from 'openai-live-todos'
 import { levelFor, VOICES, VOLUME_LEVELS } from 'openai-live-voice-settings'
@@ -32,7 +32,7 @@ export function createTools({
   look,
   photos,
   puppet,
-  sing,
+  songs,
   listenToRadio,
   reconnectSoon,
   timers,
@@ -312,7 +312,7 @@ export function createTools({
         return { danced }
       },
     },
-    sing && {
+    songs && {
       name: 'sing_song',
       description: `Sing a song with your own singing voice (노래 불러줘, 생일 축하 노래 불러줘). The conversation pauses for the song and comes back after it. You hum the tune on "라라라", so first say which song and that you will hum it. Songs: ${Object.entries(
         SONGS,
@@ -327,8 +327,8 @@ export function createTools({
       },
       execute: async ({ song }) => {
         trace(`[openai-live] sing ${song}\n`)
-        reconnectSoon(() => singSong({ sing: (koe) => sing(koe, singVolume(sound().volume)), name: song }))
-        return { singing: true }
+        // false: the user's own words already started this song.
+        return { singing: true, started: songs.request(song) }
       },
     },
     listenToRadio && {

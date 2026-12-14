@@ -33,11 +33,12 @@ import { startRadio } from 'openai-live-radio'
 import { createReconnect } from 'openai-live-reconnect'
 import { createRoutines, createSpeakUp } from 'openai-live-routines'
 import { LiveSession } from 'openai-live-session'
+import { startSongs } from 'openai-live-songs'
 import { withTime } from 'openai-live-time-note'
 import { createTimers, createVoiceTimer } from 'openai-live-timers'
 import { createTodos, todoNote } from 'openai-live-todos'
 import { createTools } from 'openai-live-tools'
-import { createVisitorCheck } from 'openai-live-visitor'
+import { startVisitor } from 'openai-live-visitor'
 import { createVoiceGesture } from 'openai-live-voice-gesture'
 import {
   chosen,
@@ -409,6 +410,7 @@ export function onContextCreated(robot, options) {
   const onVoiceTimer = createVoiceTimer({
     add: (seconds) => trace(`[openai-live] voice timer ${seconds}s ${timers.add(seconds) ? 'ok' : 'failed'}\n`),
   })
+  const songs = startSongs({ robot, sound, reconnectSoon })
   // The AI moves the head itself instead of only saying it did.
   const tools = createTools({
     motion,
@@ -425,7 +427,7 @@ export function onContextCreated(robot, options) {
     look,
     photos,
     puppet: startPuppet({ robot, motion, read: () => readPref('dance'), write: (t) => savePref('dance', t) }),
-    sing: robot.audio?.sing && ((koe, volume) => robot.audio.sing(koe, volume)),
+    songs,
     listenToRadio,
     reconnectSoon,
     timers,
@@ -458,6 +460,7 @@ export function onContextCreated(robot, options) {
     if (onVoiceFace) onVoiceFace(fragment)
     onVoiceTimer(fragment)
     onVoiceSound(fragment)
+    songs?.hear(fragment)
     if (fragment.role === 'user') speakUp?.heard()
   }
   let motionTimer, blinkTimer, ledTimer
@@ -597,15 +600,12 @@ export function onContextCreated(robot, options) {
   // Front proximity sensor: Stack-chan perks up when a hand or face comes close; proximity:false turns it off.
   const nightWatch = startNightMode(senses)
   // Something close → one photo → greet if a person is there (visitorPhoto: true turns it on).
-  const visitor =
-    settings.visitorPhoto === true && look
-      ? createVisitorCheck({
-          look: (question) => look(question),
-          greet: () => speakUp?.('누가 가까이 왔어. 반갑게 짧게 인사해.'),
-          now: () => Date.now(),
-          ready: () => !session?.active && !reconnect.busy() && !radio?.playing(),
-        })
-      : undefined
+  const visitor = startVisitor({
+    settings,
+    look,
+    greet: () => speakUp?.('누가 가까이 왔어. 반갑게 짧게 인사해.'),
+    ready: () => !session?.active && !reconnect.busy() && !radio?.playing(),
+  })
   startProximity({
     settings,
     busy: () => !!session?.active,

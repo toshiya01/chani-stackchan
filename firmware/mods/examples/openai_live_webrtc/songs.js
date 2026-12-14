@@ -55,3 +55,37 @@ export async function singSong({ sing, name }) {
   }
   return '노래를 부르려 했는데 목이 잘 안 나와서 못 불렀어. 미안하다고 짧게 말해.'
 }
+
+// "노래 불러줘" in the user's own words → which song; undefined when it is only talk about songs.
+export function songRequest(text) {
+  if (!/노래/.test(text) || !/(불러\s*(줘|봐|줄래|주세요|줘요)|해\s*(줘|봐)|들려\s*줘)/.test(text)) return undefined
+  return /생일/.test(text) ? 'birthday' : 'star'
+}
+
+const SAME_REQUEST_MS = 30000
+
+// Songs for this robot. request(name) sings after the answer; hear() takes transcript fragments and
+// sings from the user's words, because the voice model often says it will sing without calling the tool.
+export function startSongs({ robot, sound, reconnectSoon, now = () => Date.now() }) {
+  if (!robot.audio?.sing) return undefined
+  let askedAt = -Infinity
+  let heard = ''
+  const request = (name) => {
+    if (now() - askedAt < SAME_REQUEST_MS) return false
+    askedAt = now()
+    reconnectSoon(() => singSong({ sing: (koe) => robot.audio.sing(koe, singVolume(sound().volume)), name }))
+    return true
+  }
+  return {
+    request,
+    hear({ role, delta }) {
+      if (role === 'user') {
+        if (typeof delta === 'string') heard = (heard + delta).slice(-200)
+        return
+      }
+      const name = heard && songRequest(heard)
+      heard = ''
+      if (name) request(name)
+    },
+  }
+}

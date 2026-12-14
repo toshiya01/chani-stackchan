@@ -6,6 +6,7 @@ import { createFriendGreeter, FRIEND_SERVICE, HELLO, helloPayload } from 'openai
 import { createImuReaction, DIZZY_STEP_MS, DIZZY_STEPS } from 'openai-live-imu-reaction'
 import { persona } from 'openai-live-persona'
 import { createProximity } from 'openai-live-proximity'
+import { createTiltAnswer } from 'openai-live-tilt-answer'
 import { createVision } from 'openai-live-vision'
 import Timer from 'timer'
 
@@ -186,13 +187,14 @@ const chime = (robot, notes) => {
 
 // The room getting dark or light: sleepy and dim at night, bright again in the morning.
 // Returns the light-reading handler, or undefined when nightMode is false.
-export function startNightMode({ robot, settings, expressions, flashLed, say, idle }) {
+export function startNightMode({ robot, settings, expressions, flashLed, say, idle, setNight }) {
   if (settings.nightMode === false) return undefined
   return createNightWatch({
     now: () => Date.now(),
     onNight: () => {
       trace('[openai-live] night\n')
       backlight.night(true)
+      setNight?.(true)
       expressions?.show('sleepy')
       flashLed(20, 10, 40, 3000)
       say('방이 어두워졌어. 졸린 목소리로 잘 자라고 짧게 인사해.')
@@ -200,6 +202,7 @@ export function startNightMode({ robot, settings, expressions, flashLed, say, id
     onMorning: () => {
       trace('[openai-live] morning\n')
       backlight.night(false)
+      setNight?.(false)
       expressions?.show('happy')
       flashLed(80, 60, 10, 3000)
       if (idle())
@@ -236,12 +239,27 @@ export function startLiftTap({ robot, settings, expressions, flashLed, motion, m
       if (idle()) chime(robot, [[1319, 80]])
     },
   })
+  // In a conversation, tipping Chani twice answers 응/아니 (settings.tiltAnswer:false turns it off).
+  const onTilt =
+    settings.tiltAnswer === false
+      ? undefined
+      : createTiltAnswer({
+          now: () => Date.now(),
+          onAnswer: (kind) => {
+            trace(`[openai-live] tilt ${kind}\n`)
+            flashLed(...(kind === 'yes' ? [0, 80, 20] : [80, 20, 0]), 1500)
+            say(
+              `사용자가 말 대신 채니를 들고 ${kind === 'yes' ? '앞뒤로 끄덕여서 "응"' : '옆으로 흔들어서 "아니"'}이라고 대답했어. 이 대답을 받아서 이어서 말해.`,
+            )
+          },
+        })
   robot.imu.onSample = (sample) => {
     if (settings.senseDebug && ++ticks % 10 === 0) {
       const a = sample?.accelerometer
       if (a) trace(`[openai-live] imu g=${Math.hypot(a.x, a.y, a.z).toFixed(2)}\n`)
     }
     if (Date.now() - moments.headMovedAt < 3500) return
+    if (!idle()) onTilt?.(sample)
     onLiftTap(sample)
   }
 }

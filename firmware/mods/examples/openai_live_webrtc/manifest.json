@@ -33,6 +33,7 @@
     "openai-live-vision": "./vision",
     "openai-live-todos": "./todos",
     "openai-live-radio": "./radio",
+    "openai-live-tilt-answer": "./tilt-answer",
     "openai-live-mcp-notify": "./mcp-notify",
     "openai-live-drawer-buttons": "./drawer-buttons",
     "openai-live-voice-settings": "./voice-settings",

@@ -39,6 +39,7 @@ import {
   chosen,
   createVoiceSound,
   levelFor,
+  nightSound,
   VOICES,
   VOLUME_LEVELS,
   voiceNote,
@@ -319,7 +320,8 @@ export function onContextCreated(robot, options) {
     : undefined
   // Voice and loudness picked by talking; they win over the config.
   let picked = { voice: readPref('voice'), level: readPref('level') }
-  const sound = () => chosen(picked, settings)
+  let night = false
+  const sound = () => nightSound(chosen(picked, settings), night && settings.nightQuiet !== false)
   const setLevel = (level) => {
     const volume = volumeFor(level)
     if (volume === undefined) return false
@@ -510,6 +512,9 @@ export function onContextCreated(robot, options) {
     say: (text) => session?.say(text),
     idle: () => !session?.active,
     wake,
+    setNight: (on) => {
+      night = on
+    },
   }
   if (expressions && robot.imu && settings.imuReaction !== false) startImuReactions(senses)
   void startFriends(senses)

@@ -26,6 +26,9 @@ export function chosen(saved, settings) {
   return { voice, volume }
 }
 
+// At night (the room went dark) Chani talks at half the chosen volume.
+export const nightSound = (sound, night) => (night ? { ...sound, volume: sound.volume / 2 } : sound)
+
 export function voiceNote({ voice, volume }) {
   const level = levelFor(volume)
   return (

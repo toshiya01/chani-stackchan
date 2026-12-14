@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { chosen, createVoiceSound, levelFor, soundFor, voiceNote, volumeFor } from './voice-settings.js'
+import { chosen, createVoiceSound, levelFor, nightSound, soundFor, voiceNote, volumeFor } from './voice-settings.js'
 
 test('ten loudness steps map onto the 0..2 gain and back', () => {
   assert.equal(volumeFor(1), 0.2)
@@ -58,4 +58,9 @@ test('split fragments change the sound once per user turn', () => {
   hear({ role: 'user', delta: '목소리가 ' })
   hear({ role: 'user', delta: '예쁘네' })
   assert.equal(mentions, 2) // the first turn and this one; '더 작게' names neither
+})
+
+test('at night the voice is half as loud', () => {
+  assert.deepEqual(nightSound({ voice: 'noeul', volume: 0.2 }, true), { voice: 'noeul', volume: 0.1 })
+  assert.deepEqual(nightSound({ voice: 'noeul', volume: 0.2 }, false), { voice: 'noeul', volume: 0.2 })
 })

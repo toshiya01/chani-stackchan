@@ -52,9 +52,10 @@ export function createPuppet({ readRotation, setTorque, perform, pause, sleep, r
 
 // What the user's own words ask for: 'learn' (춤 가르쳐 줄게), 'dance' (춤 춰) or undefined.
 export function danceRequest(text) {
-  if (!/춤/.test(text)) return undefined
-  if (/(가르쳐|알려\s*줄|배워|따라\s*해)/.test(text)) return 'learn'
-  return /(춰|보여\s*줘)/.test(text) ? 'dance' : undefined
+  // Speech-to-text also writes 가르켜/가리켜, 댄스 and 추어.
+  if (!/(춤|댄스)/.test(text)) return undefined
+  if (/(가르[쳐켜치]|가리[켜키]|알려|배[워우]|따라\s*해|연습)/.test(text)) return 'learn'
+  return /(춰|추어|춰\s*봐|춰\s*줘|보여)/.test(text) ? 'dance' : undefined
 }
 
 const SAME_REQUEST_MS = 20000
@@ -87,6 +88,8 @@ export function createPuppetVoice({ puppet, reconnectSoon, quiet, now = () => Da
         return
       }
       const asked = heard && danceRequest(heard)
+      // Whether a mention of dancing was understood; the words themselves are not logged.
+      if (/(춤|댄스)/.test(heard)) globalThis.trace?.(`[openai-live] dance heard: ${asked ?? 'no request'}\n`)
       heard = ''
       if (asked === 'learn') learn()
       else if (asked === 'dance') void dance()

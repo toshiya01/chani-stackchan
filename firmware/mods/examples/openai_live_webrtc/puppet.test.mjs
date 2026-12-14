@@ -62,6 +62,8 @@ test('what the user says about dancing', () => {
   for (const t of ['춤 가르쳐 줄게', '내가 춤 알려 줄게', '춤 배워 볼래', '춤 따라 해 봐'])
     assert.equal(danceRequest(t), 'learn', t)
   for (const t of ['춤 춰', '춤춰 봐', '배운 춤 보여 줘', '춤 한번 춰 줘']) assert.equal(danceRequest(t), 'dance', t)
+  for (const t of ['춤 가르켜 줄게', '춤을 가리켜 줄게', '댄스 알려줄게', '춤 연습하자'])
+    assert.equal(danceRequest(t), 'learn', t)
   for (const t of ['어제 춤 췄어', '춤 좋아해?', '노래 불러줘']) assert.equal(danceRequest(t), undefined, t)
 })
 

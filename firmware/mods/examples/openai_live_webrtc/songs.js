@@ -40,6 +40,10 @@ export const SONGS = {
 export const score = (bpm, notes) =>
   notes.map(([note, beats, syllable = '']) => `#${note},${Math.round((beats * 60000) / bpm)}${syllable}`).join('')
 
+// The spoken volume runs 0.2-2; the singing engine takes 0-1 and clipped at 0.5 with the spoken
+// volume at 1.2, so singing gets a small share of it.
+export const singVolume = (spoken) => Math.min(0.4, Math.max(0.03, spoken * 0.15))
+
 // sing(koe) is robot.audio.sing. Resolves what Chani should say once the song is over.
 export async function singSong({ sing, name }) {
   const song = SONGS[name] ?? SONGS.star

@@ -51,7 +51,8 @@ export const radioAfterAnswer = ({ radio, stopSession, setVolume, later, ms }) =
 export function startRadio({ robot, settings, stopSession, volume, later, ms, log }) {
   const radio = settings.radio === false ? undefined : createRadio({ webRadio: robot.audio?.webRadio, log })
   const setVolume = () => {
-    robot.audio.volume = volume()
+    // The spoken volume runs 0.2-2; the host's takes 0-1.
+    robot.audio.volume = Math.min(1, volume() / 2)
   }
   return { radio, listenToRadio: radioAfterAnswer({ radio, stopSession, setVolume, later, ms }) }
 }

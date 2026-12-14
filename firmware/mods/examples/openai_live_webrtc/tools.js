@@ -9,7 +9,7 @@ import { MAX_MEMORIES } from 'openai-live-memory'
 import { GESTURES } from 'openai-live-motion'
 import { RECORD_MS } from 'openai-live-puppet'
 import { STATIONS } from 'openai-live-radio'
-import { SONGS, singSong } from 'openai-live-songs'
+import { SONGS, singSong, singVolume } from 'openai-live-songs'
 import { secondsUntil } from 'openai-live-timers'
 import { MAX_TODOS } from 'openai-live-todos'
 import { levelFor, VOICES, VOLUME_LEVELS } from 'openai-live-voice-settings'
@@ -327,7 +327,7 @@ export function createTools({
       },
       execute: async ({ song }) => {
         trace(`[openai-live] sing ${song}\n`)
-        reconnectSoon(() => singSong({ sing, name: song }))
+        reconnectSoon(() => singSong({ sing: (koe) => sing(koe, singVolume(sound().volume)), name: song }))
         return { singing: true }
       },
     },

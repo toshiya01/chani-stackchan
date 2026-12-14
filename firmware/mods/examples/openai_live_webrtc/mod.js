@@ -425,7 +425,7 @@ export function onContextCreated(robot, options) {
     look,
     photos,
     puppet: startPuppet({ robot, motion, read: () => readPref('dance'), write: (t) => savePref('dance', t) }),
-    sing: robot.audio?.sing && ((koe) => robot.audio.sing(koe, sound().volume)),
+    sing: robot.audio?.sing && ((koe, volume) => robot.audio.sing(koe, volume)),
     listenToRadio,
     reconnectSoon,
     timers,

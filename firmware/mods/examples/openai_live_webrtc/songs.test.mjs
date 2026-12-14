@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { SONGS, score, singSong } from './songs.js'
+import { SONGS, score, singSong, singVolume } from './songs.js'
 
 test('a score is koe notation, one note per syllable', () => {
   assert.equal(
@@ -34,4 +34,10 @@ test('singing reports back what to say next', async () => {
   assert.match(failed, /못/)
   const unknown = await singSong({ sing: async () => ({ success: true }), name: 'nope' })
   assert.match(unknown, /불렀어/)
+})
+
+test('singing takes a small 0-1 share of the spoken 0.2-2 volume', () => {
+  assert.ok(Math.abs(singVolume(1.2) - 0.18) < 1e-9)
+  assert.equal(singVolume(2), 0.3)
+  assert.equal(singVolume(0.1), 0.03)
 })

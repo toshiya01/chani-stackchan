@@ -8,11 +8,23 @@
 export const TOKEN_HOST = 'oauth2.googleapis.com'
 export const API_HOST = 'www.googleapis.com'
 export const MAX_PENDING = 5
-const MAX_EVENTS = 10
+const MAX_EVENTS = 30
 const DAYS_AHEAD = 7
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 const STALE_MS = 3 * 60 * 60 * 1000
 const RETRY_MS = 1500
+const MAX_CALENDARS = 10
+export const LIST_PATH = `/calendar/v3/users/me/calendarList?fields=${encodeURIComponent('items(id,primary,selected,hidden)')}`
+
+// The calendars ticked in Google Calendar ("내 캘린더" and shared ones), primary first.
+export function shownCalendars(list) {
+  const shown = (Array.isArray(list) ? list : []).filter(
+    (c) => typeof c?.id === 'string' && (c.primary || (c.selected && !c.hidden)),
+  )
+  return [...shown.filter((c) => c.primary), ...shown.filter((c) => !c.primary)]
+    .map((c) => c.id)
+    .slice(0, MAX_CALENDARS)
+}
 
 const form = (fields) =>
   Object.entries(fields)
@@ -138,9 +150,25 @@ export function createCalendar({ request, config, now, sleep = async () => {}, l
         log('[openai-live] calendar event added\n')
       }
       if (!added || fetchedAt === -Infinity) {
-        const path = eventsPath(today, config.calendarId)
-        const list = (await again(() => request(API_HOST, path, { headers })))?.items
-        items = Array.isArray(list) ? list : []
+        const ids = config.calendarId
+          ? [config.calendarId]
+          : await again(() => request(API_HOST, LIST_PATH, { headers })).then(
+              (reply) => shownCalendars(reply?.items),
+              // An older sign-in may lack the calendar-list permission: read the user's own one only.
+              () => ['primary'],
+            )
+        const read = async (id) =>
+          (await again(() => request(API_HOST, eventsPath(today, id), { headers })))?.items ?? []
+        let found = await read(ids[0] ?? 'primary')
+        // A shared calendar that cannot be read is skipped; the user's own one must succeed.
+        for (const id of ids.slice(1)) {
+          try {
+            found = [...found, ...(await read(id))]
+          } catch {
+            log('[openai-live] calendar skipped one\n')
+          }
+        }
+        items = (Array.isArray(found) ? found : []).sort((a, b) => startMs(a) - startMs(b)).slice(0, MAX_EVENTS)
         fetchedAt = now()
       }
       note = calendarNote(items, today)

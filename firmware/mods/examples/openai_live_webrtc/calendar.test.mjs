@@ -74,6 +74,16 @@ function fake({ fail } = {}) {
       if (fail === host) throw new Error('HTTP 401')
       if (host === TOKEN_HOST) return { access_token: 'tok' }
       if (options.method === 'POST') return {}
+      if (path.includes('calendarList'))
+        return {
+          items: [
+            { id: 'other', selected: false },
+            { id: 'shared', selected: true },
+            { id: 'me', primary: true },
+          ],
+        }
+      if (path.includes('/shared/'))
+        return { items: [{ summary: '공유', start: { dateTime: new Date(2026, 11, 11, 9, 0).toISOString() } }] }
       return { items: [{ summary: '치과', start: { dateTime: new Date(2026, 11, 11, 15, 0).toISOString() } }] }
     },
   })
@@ -95,16 +105,20 @@ test('a sync gets a token, adds the waiting events, then reads the day', async (
   await f.calendar.refresh()
   assert.deepEqual(
     f.calls.map((c) => `${c.method ?? 'GET'} ${c.host}`),
-    [`POST ${TOKEN_HOST}`, `POST ${API_HOST}`, `GET ${API_HOST}`],
+    [`POST ${TOKEN_HOST}`, `POST ${API_HOST}`, `GET ${API_HOST}`, `GET ${API_HOST}`, `GET ${API_HOST}`],
   )
   // Once the list is held, a new event joins it without reading the list again.
   f.calendar.add({ title: '저녁 약속', start: '2026-12-11T19:00', minutes: 60 })
   await f.calendar.refresh()
   assert.deepEqual(
-    f.calls.slice(3).map((c) => `${c.method ?? 'GET'} ${c.host}`),
+    f.calls.slice(5).map((c) => `${c.method ?? 'GET'} ${c.host}`),
     [`POST ${TOKEN_HOST}`, `POST ${API_HOST}`],
   )
-  assert.ok(f.calendar.note().includes('오늘 오후 3시 치과, 오늘 오후 7시 저녁 약속'), f.calendar.note())
+  assert.ok(
+    f.calendar.note().includes('오늘 오전 9시 공유, 오늘 오후 3시 치과, 오늘 오후 7시 저녁 약속'),
+    f.calendar.note(),
+  )
+  assert.ok(f.calls[3].path.includes('/calendars/me/events') && f.calls[4].path.includes('/calendars/shared/events'))
   assert.equal(f.calls[1].headers.authorization, 'Bearer tok')
   assert.equal(JSON.parse(f.calls[1].body).summary, '회의')
   assert.equal(f.calendar.pending(), 0)
@@ -154,6 +168,7 @@ test('a request that fails without a status is tried once more; a new event is n
     `POST ${TOKEN_HOST}`,
     `POST ${TOKEN_HOST}`,
     `POST ${API_HOST}`,
+    `GET ${API_HOST}`,
     `GET ${API_HOST}`,
     `GET ${API_HOST}`,
   ])

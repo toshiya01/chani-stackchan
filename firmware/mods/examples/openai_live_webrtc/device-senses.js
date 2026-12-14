@@ -240,9 +240,10 @@ export function startLiftTap({ robot, settings, expressions, flashLed, motion, m
       if (idle()) chime(robot, [[1319, 80]])
     },
   })
-  // In a conversation, tipping Chani twice answers 응/아니 (settings.tiltAnswer:false turns it off).
+  // In a conversation, tipping Chani twice answers 응/아니. Off unless tiltAnswer is true: the IMU sits
+  // in the head, so the listening pose (26° up) and the lift reaction hide the user's tilts.
   const onTilt =
-    settings.tiltAnswer === false
+    settings.tiltAnswer !== true
       ? undefined
       : createTiltAnswer({
           now: () => Date.now(),

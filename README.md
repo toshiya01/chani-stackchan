@@ -22,7 +22,7 @@ Built on the official [Stack-chan firmware](https://github.com/stack-chan/stack-
 | Settings | Change volume and voice by talking, Korean menus, settings from a phone over Bluetooth |
 | Listen | Internet radio ("play the radio"; a tap on the head stops it) |
 | Computer | Speaks notes sent by MCP clients on your computer, such as Claude Code (needs `mcpToken`) |
-| Experimental (v1.1) | Answer by tipping (front/back twice = yes, side to side twice = no), quieter voice at night, photo diary ("keep this photo", SD card `chani-photos`), humming songs, teach a head dance by hand ("I'll teach you a dance" → "dance"), greet someone who comes close (`visitorPhoto`, off by default) |
+| Experimental (v1.1) | Answer by tipping (`tiltAnswer`, off by default — not reliable yet), quieter voice at night, photo diary ("keep this photo", SD card `chani-photos`), humming songs, teach a head dance by hand ("I'll teach you a dance" → "dance"), greet someone who comes close (`visitorPhoto`, off by default) |
 
 ## What you need
 
@@ -91,7 +91,7 @@ Tap the head again to end the conversation.
 | `weatherCity` | Weather city and coordinates (default Seoul) | `{"name":"Tokyo","latitude":35.68,"longitude":139.69}` |
 | `extraInstructions` | Added to the persona (up to 1500 characters) | `"Answer in English, briefly."` |
 | `webSearch` / `camera` / `proximity` | Set `false` to turn off web search / camera / proximity reactions | `true` |
-| `radio` / `tiltAnswer` / `nightQuiet` | Set `false` to turn off radio / answering by tipping / quieter night voice | `true` |
+| `radio` / `nightQuiet` | Set `false` to turn off radio / quieter night voice | `true` |
 | `visitorPhoto` | `true` checks someone who comes close with one photo and greets them (the photo goes to OpenAI, up to 10 a day) | `false` |
 | `mcpToken` | Secret (32+ characters) for notes from your computer; served at `http://<chani-address>:8080/mcp` on the same Wi-Fi | |
 | `googleCalendar` | Google Calendar link (advanced, see below) | |

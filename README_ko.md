@@ -22,7 +22,7 @@
 | 설정 | 말로 음량·목소리 바꾸기, 화면 메뉴 한국어, 휴대폰(블루투스)으로 설정 |
 | 듣기 | 인터넷 라디오("라디오 틀어줘", 머리를 톡 치면 멈춤) |
 | 컴퓨터 | 내 컴퓨터의 Claude Code 같은 MCP 프로그램이 보낸 알림을 말로 전하기(`mcpToken` 필요) |
-| 실험 기능 (v1.1) | 몸짓 대답(들고 앞뒤로 두 번 기울이면 "응", 옆으로 두 번이면 "아니"), 밤에 목소리 작게, 사진 일기("이거 찍어 둬", SD 카드 `chani-photos`), 랄랄라 노래, 손으로 고개 춤 가르치기("춤 가르쳐 줄게" → "춤 춰"), 다가온 사람에게 인사(`visitorPhoto`, 기본 꺼짐) |
+| 실험 기능 (v1.1) | 몸짓 대답(`tiltAnswer`, 기본 꺼짐 — 아직 잘 인식하지 못함), 밤에 목소리 작게, 사진 일기("이거 찍어 둬", SD 카드 `chani-photos`), 랄랄라 노래, 손으로 고개 춤 가르치기("춤 가르쳐 줄게" → "춤 춰"), 다가온 사람에게 인사(`visitorPhoto`, 기본 꺼짐) |
 
 ## 준비물
 
@@ -91,7 +91,7 @@ esptool --chip esp32s3 write-flash 0x0 chani-cores3-v1.0.0.bin
 | `weatherCity` | 날씨 도시와 좌표(기본 서울) | `{"name":"부산","latitude":35.18,"longitude":129.08}` |
 | `extraInstructions` | 성격·말투에 더할 말(1500자까지) | `"반말로 짧게 대답해"` |
 | `webSearch` / `camera` / `proximity` | 인터넷 검색 / 카메라 / 근접 반응 끄기는 `false` | `true` |
-| `radio` / `tiltAnswer` / `nightQuiet` | 라디오 / 몸짓 대답 / 밤에 목소리 작게 끄기는 `false` | `true` |
+| `radio` / `nightQuiet` | 라디오 / 밤에 목소리 작게 끄기는 `false` | `true` |
 | `visitorPhoto` | `true`면 가까이 온 사람을 사진 한 장으로 확인하고 인사(사진이 OpenAI로 감, 하루 10번까지) | `false` |
 | `mcpToken` | 컴퓨터 알림용 비밀 문자열(32자 이상). 넣으면 같은 와이파이에서 `http://채니주소:8080/mcp`로 받음 | |
 | `googleCalendar` | 구글 캘린더 연결(고급, 아래 참고) | |

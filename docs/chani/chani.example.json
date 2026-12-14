@@ -13,7 +13,7 @@
   "camera": true,
   "proximity": true,
   "radio": true,
-  "tiltAnswer": true,
+  "tiltAnswer": false,
   "nightQuiet": true,
   "visitorPhoto": false,
   "mcpToken": ""

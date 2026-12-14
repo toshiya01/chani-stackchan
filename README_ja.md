@@ -22,7 +22,7 @@
 | 設定 | 声で音量・声の種類を変更、スマホ（Bluetooth）から設定 |
 | 聴く | インターネットラジオ（「ラジオつけて」、頭をトンとすると停止） |
 | パソコン | Claude Code などパソコンの MCP クライアントから届いたお知らせを話す（`mcpToken` が必要） |
-| 実験機能 (v1.1) | しぐさで返事（持って前後に2回傾けると「うん」、左右に2回で「ううん」）、夜は小さな声、写真日記（「これ撮っておいて」、SD カード `chani-photos`）、ラララで歌う、手で首のダンスを教える（「ダンス教えるね」→「踊って」）、近づいた人にあいさつ（`visitorPhoto`、初期はオフ） |
+| 実験機能 (v1.1) | しぐさで返事（`tiltAnswer`、初期はオフ — まだうまく認識できません）、夜は小さな声、写真日記（「これ撮っておいて」、SD カード `chani-photos`）、ラララで歌う、手で首のダンスを教える（「ダンス教えるね」→「踊って」）、近づいた人にあいさつ（`visitorPhoto`、初期はオフ） |
 
 ## 必要なもの
 
@@ -91,7 +91,7 @@ esptool --chip esp32s3 write-flash 0x0 chani-cores3-v1.0.0.bin
 | `weatherCity` | 天気の都市と座標（標準はソウル） | `{"name":"東京","latitude":35.68,"longitude":139.69}` |
 | `extraInstructions` | 性格・話し方に追加する指示（1500字まで） | `"いつも日本語で短く答えて"` |
 | `webSearch` / `camera` / `proximity` | ウェブ検索 / カメラ / 近接反応を切るときは `false` | `true` |
-| `radio` / `tiltAnswer` / `nightQuiet` | ラジオ / しぐさの返事 / 夜の小さな声を切るときは `false` | `true` |
+| `radio` / `nightQuiet` | ラジオ / 夜の小さな声を切るときは `false` | `true` |
 | `visitorPhoto` | `true` で近づいた人を写真1枚で確かめてあいさつ（写真は OpenAI へ送信、1日10回まで） | `false` |
 | `mcpToken` | パソコンからのお知らせ用の秘密の文字列（32文字以上）。同じ Wi-Fi で `http://<チャニのアドレス>:8080/mcp` | |
 | `googleCalendar` | Google カレンダー連携（上級、下記参照） | |

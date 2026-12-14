@@ -17,13 +17,14 @@ import {
   withSdSettings,
 } from 'openai-live-device-senses'
 import { addSessionButtons, MUTE, SESSION } from 'openai-live-drawer-buttons'
-import { createExpressionCues, createExpressions } from 'openai-live-expression'
+import { createExpressionCues, createExpressions, EXPRESSIONS } from 'openai-live-expression'
 import { CARD_ROLES, cardFace, createVoiceFace, FACES, roleNote } from 'openai-live-face-switch'
 import { createFaceTouch, STATUS_BAR_HEIGHT } from 'openai-live-face-touch'
 import { createHands, HAND_CUES } from 'openai-live-hands'
 import { createHeadTap } from 'openai-live-head-tap'
 import { fetchJson } from 'openai-live-https-json'
 import { createLedRing } from 'openai-live-led-ring'
+import { startNotifyServer } from 'openai-live-mcp-notify'
 import { createMemory, memoryNote } from 'openai-live-memory'
 import { createConversationMotion } from 'openai-live-motion'
 import { createRadio, radioAfterAnswer } from 'openai-live-radio'
@@ -738,6 +739,15 @@ export function onContextCreated(robot, options) {
     later: (fn, ms) => Timer.set(fn, ms),
     now: () => Date.now(),
     listenMs: SPEAK_UP_LISTEN_MS,
+  })
+  // Notes from the user's computer over MCP (only with mcpToken in chani.json).
+  startNotifyServer({
+    Modules,
+    settings,
+    speak: (text) => speakUp(text),
+    show: (name) => expressions?.show(name),
+    expressions: Object.keys(EXPRESSIONS),
+    log: trace,
   })
   // Tap the head touch panel (robot.touchPanel) to start/stop the session.
   const touchPanel = robot.touchPanel ?? robot.input?.touchPanel

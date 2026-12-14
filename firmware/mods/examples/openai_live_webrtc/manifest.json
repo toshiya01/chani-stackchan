@@ -33,6 +33,7 @@
     "openai-live-vision": "./vision",
     "openai-live-todos": "./todos",
     "openai-live-radio": "./radio",
+    "openai-live-voice-request": "./voice-request",
     "openai-live-puppet": "./puppet",
     "openai-live-songs": "./songs",
     "openai-live-visitor": "./visitor",

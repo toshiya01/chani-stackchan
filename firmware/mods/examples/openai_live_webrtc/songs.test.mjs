@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { SONGS, score, singSong, singVolume, songRequest, startSongs } from './songs.js'
+import { createVoiceRequest } from './voice-request.js'
 
 test('a score is koe notation, one note per syllable', () => {
   assert.equal(
@@ -51,9 +52,8 @@ test('a spoken request sings once, even if the model also calls the tool', async
     reconnectSoon: (job) => jobs.push(job),
     now: () => t,
   })
-  for (const delta of ['생일 축하 ', '노래 불러줘']) songs.hear({ role: 'user', delta })
-  assert.equal(jobs.length, 0) // waits until the user has finished
-  songs.hear({ role: 'assistant', delta: '랄랄라로' })
+  const hear = createVoiceRequest({ ...songs.requests[0], now: () => t })
+  for (const delta of ['생일 축하 ', '노래 불러줘']) hear({ role: 'user', delta })
   assert.equal(jobs.length, 1)
   assert.equal(songs.request('star'), false) // the model's own call for the same request
   assert.match(await jobs[0](), /생일 축하/)

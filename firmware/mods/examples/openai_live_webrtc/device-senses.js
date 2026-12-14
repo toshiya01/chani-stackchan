@@ -9,6 +9,7 @@ import { createProximity } from 'openai-live-proximity'
 import { createPuppet, createPuppetVoice } from 'openai-live-puppet'
 import { createTiltAnswer } from 'openai-live-tilt-answer'
 import { createVision } from 'openai-live-vision'
+import { createVoiceRequest } from 'openai-live-voice-request'
 import Timer from 'timer'
 
 const CAMERA_WARMUP_FRAMES = 8
@@ -378,4 +379,12 @@ export function startPuppet({ robot, motion, moments, reconnectSoon, read, write
     moments.headMovedAt = Date.now() + ms
   }
   return createPuppetVoice({ puppet, reconnectSoon, quiet })
+}
+
+// One listener for everything the features want to hear in the user's own words.
+export function createHearers(features) {
+  const hearers = features.filter(Boolean).flatMap((feature) => feature.requests.map((r) => createVoiceRequest(r)))
+  return (fragment) => {
+    for (const hear of hearers) hear(fragment)
+  }
 }

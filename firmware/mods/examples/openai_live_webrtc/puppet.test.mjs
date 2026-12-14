@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createPuppet, createPuppetVoice, danceRequest, FRAME_MS, RECORD_MS } from './puppet.js'
+import { createVoiceRequest } from './voice-request.js'
 
 const setup = ({ reads = [], stored = '' } = {}) => {
   const calls = []
@@ -78,13 +79,14 @@ test('spoken requests learn between sessions and dance at once, each only once',
     quiet: (ms) => quiet.push(ms),
     now: () => t,
   })
-  voice.hear({ role: 'user', delta: '춤 가르쳐 줄게' })
-  voice.hear({ role: 'assistant', delta: '좋아' })
+  const hear = createVoiceRequest({ ...voice.requests[0], now: () => t })
+  hear({ role: 'user', delta: '춤 ' })
+  hear({ role: 'assistant', delta: '좋아' })
+  hear({ role: 'user', delta: '가르쳐 줄게' })
   assert.equal(jobs.length, 1)
   assert.equal(voice.learn(), false) // the model's own call for the same request
   t += 60000
-  voice.hear({ role: 'user', delta: '춤 춰' })
-  voice.hear({ role: 'assistant', delta: '간다' })
+  hear({ role: 'user', delta: '춤 춰' })
   assert.deepEqual(quiet, [RECORD_MS])
   assert.equal(await voice.dance(), true) // already dancing counts as danced
   assert.equal(quiet.length, 1)

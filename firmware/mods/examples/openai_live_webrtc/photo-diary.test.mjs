@@ -9,6 +9,7 @@ import {
   startPhotoDiary,
   takePhoto,
 } from './photo-diary.js'
+import { createVoiceRequest } from './voice-request.js'
 
 const store = () => {
   let text = ''
@@ -86,10 +87,10 @@ test('a spoken request takes the photo once, even if the model also calls the to
     reconnectSoon: (job) => jobs.push(job),
     now: () => t,
   })
-  photos.hear({ role: 'user', delta: '이거 찍어 ' })
-  photos.hear({ role: 'user', delta: '둬' })
+  const hear = createVoiceRequest({ ...photos.requests[0], now: () => t })
+  hear({ role: 'user', delta: '이거 찍어 ' })
   assert.equal(jobs.length, 0)
-  photos.hear({ role: 'assistant', delta: '찍을게' })
+  hear({ role: 'user', delta: '둬' })
   assert.equal(jobs.length, 1)
   assert.equal(photos.request(), false)
   t += 60000

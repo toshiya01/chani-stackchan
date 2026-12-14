@@ -68,15 +68,14 @@ export const photoRequest = (text) => /찍어\s*(둬|줘|놔|봐|두|주)/.test(
 const SAME_REQUEST_MS = 30000
 
 // The diary for this robot: lines in device preferences, photos on the SD card when there is one.
-// photos.request() takes one after the answer; photos.hear() takes transcript fragments and does the
-// same from the user's words, because the voice model often says "찍었어" without calling the tool.
+// photos.request() takes one after the answer; photos.requests lists what to listen for in the
+// user's own words (see voice-request.js), because the voice model often says "찍었어" without calling the tool.
 export function startPhotoDiary({ look, sdCard, read, write, reconnectSoon, now = () => Date.now() }) {
   const diary = createPhotoDiary({ read: () => String(read() ?? ''), write })
   // Counts only; the lines themselves never go to the log.
   const log = (text) => globalThis.trace?.(`[openai-live] ${text}\n`)
   log(`photo diary ${diary.list().length}`)
   let askedAt = -Infinity
-  let heard = ''
   const request = () => {
     if (now() - askedAt < SAME_REQUEST_MS) return false
     askedAt = now()
@@ -90,15 +89,7 @@ export function startPhotoDiary({ look, sdCard, read, write, reconnectSoon, now 
   }
   const photos = look && {
     request,
-    hear({ role, delta }) {
-      if (role === 'user') {
-        if (typeof delta === 'string') heard = (heard + delta).slice(-200)
-        return
-      }
-      const asked = heard && photoRequest(heard)
-      heard = ''
-      if (asked) request()
-    },
+    requests: [{ match: photoRequest, act: request }],
     forget: () => {
       diary.clear()
       try {

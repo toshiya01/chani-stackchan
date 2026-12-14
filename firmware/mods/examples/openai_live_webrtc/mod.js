@@ -9,6 +9,7 @@ import {
   applyConfiguredLanguage,
   createCameraLook,
   createFace,
+  createHearers,
   startFriends,
   startImuReactions,
   startNightMode,
@@ -409,6 +410,7 @@ export function onContextCreated(robot, options) {
   })
   const songs = startSongs({ robot, sound, reconnectSoon })
   const puppet = startPuppet({ robot, motion, moments, reconnectSoon, ...pref('dance') })
+  const hearRequests = createHearers([songs, photos, puppet])
   // The AI moves the head itself instead of only saying it did.
   const tools = createTools({
     motion,
@@ -458,7 +460,7 @@ export function onContextCreated(robot, options) {
     if (onVoiceFace) onVoiceFace(fragment)
     onVoiceTimer(fragment)
     onVoiceSound(fragment)
-    for (const listener of [songs, photos, puppet]) listener?.hear(fragment)
+    hearRequests(fragment)
     if (fragment.role === 'user') speakUp?.heard()
   }
   let motionTimer, blinkTimer, ledTimer

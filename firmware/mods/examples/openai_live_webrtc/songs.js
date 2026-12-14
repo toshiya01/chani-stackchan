@@ -64,28 +64,16 @@ export function songRequest(text) {
 
 const SAME_REQUEST_MS = 30000
 
-// Songs for this robot. request(name) sings after the answer; hear() takes transcript fragments and
-// sings from the user's words, because the voice model often says it will sing without calling the tool.
+// Songs for this robot. request(name) sings after the answer; requests lists what to listen for in
+// the user's own words (see voice-request.js), because the voice model often says it will sing without calling the tool.
 export function startSongs({ robot, sound, reconnectSoon, now = () => Date.now() }) {
   if (!robot.audio?.sing) return undefined
   let askedAt = -Infinity
-  let heard = ''
   const request = (name) => {
     if (now() - askedAt < SAME_REQUEST_MS) return false
     askedAt = now()
     reconnectSoon(() => singSong({ sing: (koe) => robot.audio.sing(koe, singVolume(sound().volume)), name }))
     return true
   }
-  return {
-    request,
-    hear({ role, delta }) {
-      if (role === 'user') {
-        if (typeof delta === 'string') heard = (heard + delta).slice(-200)
-        return
-      }
-      const name = heard && songRequest(heard)
-      heard = ''
-      if (name) request(name)
-    },
-  }
+  return { request, requests: [{ match: songRequest, act: request }] }
 }

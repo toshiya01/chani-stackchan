@@ -60,13 +60,12 @@ export function danceRequest(text) {
 
 const SAME_REQUEST_MS = 20000
 
-// learn()/dance() for the tools, and hear() for transcript fragments: the voice model often says
+// learn()/dance() for the tools, and requests for the user's own words (see voice-request.js): the voice model often says
 // it will dance without calling the tool, so the user's words start it too. quiet(ms) keeps the
 // fall reactions still while the dance jolts the body.
 export function createPuppetVoice({ puppet, reconnectSoon, quiet, now = () => Date.now() }) {
   let learnAt = -Infinity
   let danceAt = -Infinity
-  let heard = ''
   const learn = () => {
     if (now() - learnAt < SAME_REQUEST_MS) return false
     learnAt = now()
@@ -82,17 +81,15 @@ export function createPuppetVoice({ puppet, reconnectSoon, quiet, now = () => Da
   return {
     learn,
     dance,
-    hear({ role, delta }) {
-      if (role === 'user') {
-        if (typeof delta === 'string') heard = (heard + delta).slice(-200)
-        return
-      }
-      const asked = heard && danceRequest(heard)
-      // Whether a mention of dancing was understood; the words themselves are not logged.
-      if (/(춤|댄스)/.test(heard)) globalThis.trace?.(`[openai-live] dance heard: ${asked ?? 'no request'}\n`)
-      heard = ''
-      if (asked === 'learn') learn()
-      else if (asked === 'dance') void dance()
-    },
+    requests: [
+      {
+        match: danceRequest,
+        act: (asked) => {
+          globalThis.trace?.(`[openai-live] dance heard: ${asked}\n`)
+          if (asked === 'learn') learn()
+          else void dance()
+        },
+      },
+    ],
   }
 }

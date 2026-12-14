@@ -11,5 +11,10 @@
   "extraInstructions": "",
   "webSearch": true,
   "camera": true,
-  "proximity": true
+  "proximity": true,
+  "radio": true,
+  "tiltAnswer": true,
+  "nightQuiet": true,
+  "visitorPhoto": false,
+  "mcpToken": ""
 }

@@ -10,7 +10,7 @@ import type { I18nCapability } from 'localization'
 import type { MiniAppRegistryCapability } from 'mini-app'
 import type { MotionControllerPose, MotionDurationSeconds } from 'motion-controller'
 import type { Container as PiuContainer, Content as PiuContent } from 'piu/MC'
-import type { Maybe, Pose, Vector3 } from 'stackchan-util'
+import type { Maybe, Pose, Rotation, Vector3 } from 'stackchan-util'
 import type Touch from 'touch'
 import type TouchPanel from 'touch-panel'
 import type { TTSCompletion, TTSDoneListener, TTSPlaybackListener } from 'tts-types'
@@ -114,6 +114,8 @@ export type MotionCapability = {
   lookAway(): void
   setPose(pose: Pose, time?: MotionDurationSeconds): Promise<void>
   setTorque(torque: boolean): Promise<void>
+  /** Reads the head's rotation from the actuators once. */
+  readRotation?(): Promise<Maybe<Rotation>>
 }
 
 export type AudioCapability = {

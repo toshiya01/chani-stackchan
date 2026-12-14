@@ -6,6 +6,7 @@ import { createFriendGreeter, FRIEND_SERVICE, HELLO, helloPayload } from 'openai
 import { createImuReaction, DIZZY_STEP_MS, DIZZY_STEPS } from 'openai-live-imu-reaction'
 import { persona } from 'openai-live-persona'
 import { createProximity } from 'openai-live-proximity'
+import { createPuppet } from 'openai-live-puppet'
 import { createTiltAnswer } from 'openai-live-tilt-answer'
 import { createVision } from 'openai-live-vision'
 import Timer from 'timer'
@@ -356,4 +357,18 @@ export async function startFriends({ robot, settings, expressions, flashLed, say
   } catch (error) {
     trace(`[openai-live] friends not started: ${error?.message ?? error}\n`)
   }
+}
+
+// Puppet dances (puppet.js), when the host can read the head back.
+export function startPuppet({ robot, motion, read, write }) {
+  if (!robot.readRotation || !motion?.perform) return undefined
+  return createPuppet({
+    readRotation: () => robot.readRotation(),
+    setTorque: (on) => robot.setTorque(on),
+    perform: (steps, sec) => motion.perform(steps, sec),
+    pause: (ms) => motion.pause(ms),
+    sleep: (ms) => new Promise((resolve) => Timer.set(resolve, ms)),
+    read,
+    write,
+  })
 }

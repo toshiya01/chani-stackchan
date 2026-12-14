@@ -25,7 +25,7 @@ import { type RuntimeCameraConstructorParam, StackchanRuntimeCamera } from 'runt
 import { type RuntimeInputConstructorParam, StackchanRuntimeInput } from 'runtime-input'
 import { type RuntimeLightingConstructorParam, StackchanRuntimeLighting } from 'runtime-lighting'
 import { StackchanRuntimeUI } from 'runtime-ui'
-import { type Maybe, type Pose, type Vector3, waitForCompletion } from 'stackchan-util'
+import { type Maybe, type Pose, type Rotation, type Vector3, waitForCompletion } from 'stackchan-util'
 import Timer from 'timer'
 
 const INTERVAL_FACE = 1000 / 30
@@ -313,6 +313,15 @@ export class StackchanRuntimeContext implements StackchanContext {
   }
 
   /**
+   * Read the head's current rotation from the actuators once.
+   *
+   * @returns the rotation, or the reason the read failed
+   */
+  readRotation(): Promise<Maybe<Rotation>> {
+    return new Promise((resolve) => this.#motionController.readRotation(resolve))
+  }
+
+  /**
    * Set the color
    * @param{key} - 'primary' or 'secondary'
    * @param{r} - red value [0-255]
@@ -437,6 +446,9 @@ export class StackchanRuntimeContext implements StackchanContext {
       },
       setTorque(torque) {
         return context.setTorque(torque)
+      },
+      readRotation() {
+        return context.readRotation()
       },
     }
   }

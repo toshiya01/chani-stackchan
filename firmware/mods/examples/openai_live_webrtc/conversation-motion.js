@@ -125,7 +125,11 @@ export function createConversationMotion({ move, setTorque, now, sleep, log = ()
     // hold: stay in the gesture's last pose instead of coming back, until release().
     async gesture(name, { hold = false } = {}) {
       const steps = Object.hasOwn(GESTURES, name) ? GESTURES[name] : undefined
-      if (!steps || failed || gesturing) return false
+      return steps ? this.perform(steps, GESTURE_STEP_SEC, { hold, name }) : false
+    },
+    // Plays any list of poses (a gesture, a taught dance) stepSec apart, then comes back.
+    async perform(steps, stepSec = GESTURE_STEP_SEC, { hold = false, name = 'dance' } = {}) {
+      if (!steps.length || failed || gesturing) return false
       gesturing = true
       keepAsked = hold
       try {
@@ -136,8 +140,8 @@ export function createConversationMotion({ move, setTorque, now, sleep, log = ()
         held = undefined
         for (const step of steps) {
           // The bus drops an occasional 120 ms reply; one retry keeps the gesture whole.
-          await move(step, GESTURE_STEP_SEC).catch(() => move(step, GESTURE_STEP_SEC))
-          await sleep(GESTURE_STEP_SEC * 1000)
+          await move(step, stepSec).catch(() => move(step, stepSec))
+          await sleep(stepSec * 1000)
         }
         // "계속" may be heard after the gesture began ("최대한 위로 … 계속 들고 있어").
         if (keepAsked) {

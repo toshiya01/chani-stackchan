@@ -164,6 +164,15 @@ export class MotionController {
     this.#driver.setTorque(torque, callback)
   }
 
+  /** Read the actuators' current rotation once (e.g. while torque is off and a hand moves the head). */
+  readRotation(callback: MotionResultCallback<Maybe<RotationType>>): void {
+    if (this.updating) {
+      callback({ success: false, reason: 'pose update in progress' })
+      return
+    }
+    this.#driver.getRotation(callback)
+  }
+
   updatePose(_id?: unknown): void {
     if (this.updating || this.#options.isPaused()) {
       return

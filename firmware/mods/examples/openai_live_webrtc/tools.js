@@ -7,6 +7,7 @@ import { playRps, THROWS } from 'openai-live-games'
 import { HAND_ANIMATIONS } from 'openai-live-hands'
 import { MAX_MEMORIES } from 'openai-live-memory'
 import { GESTURES } from 'openai-live-motion'
+import { RECORD_MS } from 'openai-live-puppet'
 import { STATIONS } from 'openai-live-radio'
 import { SONGS, singSong } from 'openai-live-songs'
 import { secondsUntil } from 'openai-live-timers'
@@ -30,6 +31,7 @@ export function createTools({
   calendar,
   look,
   photos,
+  puppet,
   sing,
   listenToRadio,
   reconnectSoon,
@@ -286,6 +288,29 @@ export function createTools({
         'Delete every photo and line in the photo diary (사진 다 지워, 사진 일기 지워). Ask once to make sure before calling.',
       parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
       execute: async () => ({ deleted: photos.forget() }),
+    },
+    puppet && {
+      name: 'learn_dance',
+      description: `Learn a head dance from the user's hands (춤 가르쳐 줄게, 내가 움직이는 대로 따라해). The conversation pauses; for ${RECORD_MS / 1000} seconds your head goes soft and the user moves it by hand, then the conversation comes back. First tell the user to move your head gently by hand when the talking stops.`,
+      parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
+      execute: async () => {
+        trace('[openai-live] learn_dance asked\n')
+        reconnectSoon(() => puppet.learn())
+        return { learning: true }
+      },
+    },
+    puppet && {
+      name: 'dance',
+      description:
+        'Dance the head dance the user taught you (춤 춰, 배운 춤 보여 줘). Returns danced:false when nothing was taught yet.',
+      parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
+      execute: async () => {
+        // The dance jolts the body; keep the fall reactions quiet until it ends.
+        moments.headMovedAt = Date.now() + RECORD_MS
+        const danced = await puppet.dance()
+        trace(`[openai-live] dance ${danced ? 'ok' : 'none'}\n`)
+        return { danced }
+      },
     },
     sing && {
       name: 'sing_song',

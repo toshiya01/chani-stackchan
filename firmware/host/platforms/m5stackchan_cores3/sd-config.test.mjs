@@ -17,6 +17,11 @@ test('a full file becomes Wi-Fi, language, time and 채니 settings', () => {
       userName: '민지',
       weatherCity: { name: '부산', latitude: 35.18, longitude: 129.08 },
       webSearch: false,
+      radio: false,
+      tiltAnswer: true,
+      nightQuiet: false,
+      visitorPhoto: true,
+      mcpToken: ' tttttttttttttttttttttttttttttttttttttttt ',
       googleCalendar: { clientId: 'a', clientSecret: 'b', refreshToken: 'c' },
       unknown: 1,
     }),
@@ -29,6 +34,11 @@ test('a full file becomes Wi-Fi, language, time and 채니 settings', () => {
   const settings = JSON.parse(value(plan, 'chani', 'settings'))
   assert.equal(settings.apiKey, 'sk-test')
   assert.equal(settings.webSearch, false)
+  assert.equal(settings.radio, false)
+  assert.equal(settings.tiltAnswer, true)
+  assert.equal(settings.nightQuiet, false)
+  assert.equal(settings.visitorPhoto, true)
+  assert.equal(settings.mcpToken, 'tttttttttttttttttttttttttttttttttttttttt')
   assert.deepEqual(settings.weatherCity, { name: '부산', latitude: 35.18, longitude: 129.08 })
   assert.deepEqual(settings.googleCalendar, { clientId: 'a', clientSecret: 'b', refreshToken: 'c' })
   assert.equal(settings.unknown, undefined)

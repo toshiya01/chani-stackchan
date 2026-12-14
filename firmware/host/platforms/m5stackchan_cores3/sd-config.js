@@ -60,6 +60,12 @@ export function planSdConfig(source) {
       webSearch: flag(config.webSearch),
       camera: flag(config.camera),
       proximity: flag(config.proximity),
+      radio: flag(config.radio),
+      tiltAnswer: flag(config.tiltAnswer),
+      nightQuiet: flag(config.nightQuiet),
+      visitorPhoto: flag(config.visitorPhoto),
+      // Bearer token for notes from the user's computer (MCP); the MOD needs 32+ characters.
+      mcpToken: text(config.mcpToken, 100),
       googleCalendar: calendar(config.googleCalendar),
     }).filter(([, value]) => value !== undefined),
   )

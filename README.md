@@ -1,118 +1,135 @@
-# Stack-chan
+# Chani — a talking Stack-chan firmware
 
-[![Build Stack-chan Firmware](https://github.com/stack-chan/stack-chan/actions/workflows/build.yml/badge.svg)](https://github.com/stack-chan/stack-chan/actions/workflows/build.yml)
-[![Discord server invitation](https://img.shields.io/badge/Discord-Join%20server-5865F2?logo=discord&logoColor=white)](https://discord.gg/eGhd9adnBm)
+**English** · [한국어](./README_ko.md) · [日本語](./README_ja.md)
 
-[日本語](./README_ja.md)
+**Chani** turns an M5Stack **CoreS3 Stack-chan** into a friend you can talk to.
+Tap its head and speak: it answers right away with OpenAI realtime voice, makes faces and nods along.
 
-![stackchan](./docs/images/stackchan.gif)
+Built on the official [Stack-chan firmware](https://github.com/stack-chan/stack-chan) (Apache 2.0). The default persona speaks Korean; English and Japanese work too.
 
-Stack-chan is an open-source, JavaScript-driven, super-kawaii robot built with M5Stack.
+> This firmware contains no API key. Everyone puts their own OpenAI key in a file on the SD card.
 
-This repository provides firmware with M5StackChan CoreS3 as its standard configuration, user applications called MODs, browser development tools, cases, and schematics.
+## What it can do
 
-- Video (with English subtitles): https://youtu.be/fZb_mF08xV0
-- Official hashtag: [`#stackchan` | `#ｽﾀｯｸﾁｬﾝ` (JP)](https://twitter.com/search?q=%23stackchan%20OR%20%23%EF%BD%BD%EF%BE%80%EF%BD%AF%EF%BD%B8%EF%BE%81%EF%BD%AC%EF%BE%9D)
+| Area | Features |
+|---|---|
+| Talk | Realtime voice conversation (Korean, English, Japanese), barge-in, web search |
+| Body | Expressions and eye shapes, head motion while talking, spoken commands like "look up" or "shake your head" |
+| Daily life | Timers and alarms, daily reminders, to-do list, weather, Google Calendar (read and add events) |
+| Memory | Remembers only what you ask it to remember; "forget it" deletes |
+| Senses | Look through the camera and describe, react when you come close (proximity), react to being lifted or tapped, night mode in the dark |
+| Play | Rock-paper-scissors, word-chain and twenty questions, RFID cards for costumes (faces), mini-games |
+| Settings | Change volume and voice by talking, Korean menus, settings from a phone over Bluetooth |
 
-## Getting started
+## What you need
 
-If this is your first Stack-chan, start with a preassembled M5StackChan and the browser tools.
+- An M5Stack **CoreS3** Stack-chan (M5StackChan)
+- A USB-C data cable and a computer with Chrome or Edge
+- A microSD card (FAT32, 32 GB or smaller recommended)
+- An [OpenAI API key](https://platform.openai.com/api-keys). **Usage is billed.** Set a spending limit.
 
-### 1. Get an M5StackChan
+## Install (about 30 minutes)
 
-The standard M5StackChan AI Desktop Robot (K151) package is enough to get started.
-The joystick remote controller is optional.
+### 1. Flash the firmware from the browser (easy)
 
-- Worldwide: [M5Stack Official Store](https://shop.m5stack.com/products/stackchan-kawaii-co-created-open-source-ai-desktop-robot)
-- Japan: [M5StackChan](https://ssci.to/11129)
-- Japan: [M5StackChan with joystick remote controller](https://ssci.to/11131)
+1. Connect Stack-chan to your computer over USB.
+2. Open the **[Chani installer page](https://toshiya01.github.io/chani-stackchan/)** in Chrome or Edge.
+3. Press **Install**, pick Stack-chan's port, then press **Install** again.
+4. When it says done, press the reset button on the back once.
 
-### 2. Flash the firmware
+> The installer keeps the device settings (Wi-Fi, memories). For a clean install, tick "Erase device" in the installer.
 
-Connect M5StackChan to a computer with a data-capable USB cable, then open the [Web firmware installer](https://stack-chan.github.io/stack-chan/web/flash/) in Chrome or Edge.
-Select "M5StackChan CoreS3" as the device.
-You do not need to install the Moddable SDK or ESP-IDF.
+### 1-1. Flash from the command line (advanced)
 
-> [!IMPORTANT]
-> Flashing this repository's firmware replaces the factory firmware supplied by M5Stack.
-> To restore it, follow the restore procedure in the [M5Stack product documentation](https://docs.m5stack.com/en/StackChan) and use M5Burner.
+Download `chani-cores3-v1.0.0.bin` from [Releases](https://github.com/toshiya01/chani-stackchan/releases), then:
 
-[![Web firmware installer](./docs/images/web-tools/firmware-installer-en.png)](https://stack-chan.github.io/stack-chan/web/flash/)
+```bash
+pip install esptool
+esptool --chip esp32s3 write-flash 0x0 chani-cores3-v1.0.0.bin
+```
 
-### 3. Try a MOD
+> This single file also wipes the settings area (it is meant for a first install). To update and keep your settings, flash the part files from Releases instead:
+> `esptool --chip esp32s3 write-flash 0x0 bootloader.bin 0x8000 partition-table.bin 0x10000 chani-app.bin 0xfa0000 chani-mod.xsa`
 
-Find published MODs and mini apps in the [MOD Gallery](https://stack-chan.github.io/stack-chan/web/mod-gallery/).
-Choose a MOD, then run it in the simulator or install it on a device.
-Block-based samples can be opened directly in the block editor and changed.
+### 2. Put the settings file on the SD card
 
-[![MOD Gallery](./docs/images/web-tools/mod-gallery-en.png)](https://stack-chan.github.io/stack-chan/web/mod-gallery/)
+1. Download [`docs/chani/chani.example.json`](./docs/chani/chani.example.json) and rename it to **`chani.json`**.
+2. Open it in a text editor. Put in your `openaiApiKey` and your `wifi` name and password.
+3. Save it at the **top level of the SD card** (not in a folder), insert the card and reset.
 
-## Browser tools
+Chani reads this file at every boot and stores it on the device. To change a value, edit the file and restart.
 
-Use the [Stack-chan browser tools](https://stack-chan.github.io/stack-chan/web/) to set up a device, change its preferences, and create MODs in a browser.
+### 3. Talk
 
-[![Stack-chan browser tools home screen](./docs/images/web-tools/web-tools-en.png)](https://stack-chan.github.io/stack-chan/web/)
+When the face appears, **tap the head** and speak. Try:
 
-| Tool | Purpose |
-| --- | --- |
-| [Firmware installer](https://stack-chan.github.io/stack-chan/web/flash/) | Flash firmware to a supported M5Stack over USB |
-| [Preferences](https://stack-chan.github.io/stack-chan/web/preference/) | Change Wi-Fi and device preferences over BLE |
-| [MOD Gallery](https://stack-chan.github.io/stack-chan/web/mod-gallery/) | Find, try, and install published MODs |
-| [Block editor](https://stack-chan.github.io/stack-chan/web/editor/) | Create MODs with Blockly and run them in the simulator or on a device |
-| [Shape face editor](https://stack-chan.github.io/stack-chan/web/face-editor/) | Arrange eyes and a mouth to create a custom Face |
-| [Simulator](https://stack-chan.github.io/stack-chan/web/simulator/) | Run MODs with the WebAssembly firmware and a 3D model |
-| [MediaPipe BLE tracking](https://stack-chan.github.io/stack-chan/web/mediapipe/) | Send tracked face and hand movement over BLE |
+- "Hi, who are you?"
+- "How's the weather today?" · "Set a 3-minute timer" · "What's on my calendar this week?"
+- "Look up as far as you can and stay there" · "Shake your head"
+- "Speak louder" · "Change your voice"
+- "My birthday is May 3rd. Remember that."
+- "What do you see in front of you?" (camera)
 
-[![Block editor](./docs/images/web-tools/block-editor-en.png)](https://stack-chan.github.io/stack-chan/web/editor/)
+Tap the head again to end the conversation.
 
-## Supported hardware
+## Settings file (`chani.json`)
 
-The distributed firmware supports M5Stack, M5Stack Core2, M5Stack CoreS3, and M5StackChan CoreS3.
-M5StackChan CoreS3 is the standard configuration and the target used for physical-device release validation.
+| Key | Meaning | Example |
+|---|---|---|
+| `openaiApiKey` | **Required.** Your OpenAI API key | `"sk-..."` |
+| `wifi` | Wi-Fi name and password | `{"ssid":"...","password":"..."}` |
+| `wifiNetworks` | More networks to remember (up to 10; the strongest is used) | `[{"ssid":"...","password":"..."}]` |
+| `language` | Screen language `ko` / `en` / `ja` / `zh-CN` | `"en"` |
+| `timezone` | Time zone | `"America/New_York"` |
+| `robotName` | The robot's name | `"Chani"` |
+| `userName` | What to call you (empty: no name) | `"Sam"` |
+| `voice` | `noeul` (Korean female) `marin` `cedar` `harema` `shida` `gleam` `meridian` | `"marin"` |
+| `weatherCity` | Weather city and coordinates (default Seoul) | `{"name":"Tokyo","latitude":35.68,"longitude":139.69}` |
+| `extraInstructions` | Added to the persona (up to 1500 characters) | `"Answer in English, briefly."` |
+| `webSearch` / `camera` / `proximity` | Set `false` to turn off web search / camera / proximity reactions | `true` |
+| `googleCalendar` | Google Calendar link (advanced, see below) | |
 
-Firmware for Stack-chan RT and Takao Core2 + SG90 can be built from source.
-See the [firmware guide](./firmware/README.md) for target-specific commands and constraints.
+The default persona speaks Korean. For English, set `"extraInstructions": "Always answer in English."` and pick an English voice.
 
-To build the hardware yourself, see the [case guide](./case/README.md) for parts and assembly instructions.
-See the [schematics](./schematics/README.md) for board information.
+**From a phone:** instead of the SD card, open the Stack-chan web tool in Chrome (Bluetooth), go to Settings and use the "Chani (OpenAI)" section for key, names and voice. Values set from the phone win over the card.
 
-## Repository contents
+### Google Calendar (advanced)
 
-- [firmware](./firmware/): Host firmware, modules, MODs, and development scripts
-- [web](./web/): Firmware installer, preferences, editors, Gallery, and simulator
-- [case](./case/): Case models for 3D printing
-- [schematics](./schematics/): Schematics and board layouts
-- [docs](./docs/): Roadmap, specifications, operations guides, and release notes
+Create an OAuth client (desktop app) in Google Cloud, enable the Calendar API, get a refresh token with the scopes below and put it in `chani.json`:
 
-## Development
+```json
+"googleCalendar": { "clientId": "...", "clientSecret": "...", "refreshToken": "..." }
+```
 
-- [Firmware development](./firmware/README.md)
-- [MOD development](./firmware/mods/README.md)
-- [Firmware API](./firmware/docs/api.md)
-- [Contribution guide](./CONTRIBUTING.md)
-- [Latest release](https://github.com/stack-chan/stack-chan/releases/latest)
-- [Development roadmap](./docs/ROADMAP.md)
+Scopes: `calendar.events` (read and add events) and `calendar.calendarlist.readonly` (shared calendars). Chani reads up to 10 calendars that are ticked in Google Calendar, and up to 30 events of the coming week.
 
-## Contributing
+## Troubleshooting
 
-Feature requests, bug reports, and pull requests are welcome.
-Read the [contribution guide](./CONTRIBUTING.md), or open an [issue](https://github.com/stack-chan/stack-chan/issues).
+| Problem | Fix |
+|---|---|
+| Gray or black screen right after flashing | Press reset once more (it sometimes happens on the first boot after flashing). |
+| No answer when you tap the head | Check that `chani.json` is at the top of the card, that the key is right, and that the Wi-Fi is 2.4 GHz. |
+| `?` on screen | A character missing from the font. Please open an issue. |
+| It does not know your events | Make sure that calendar is ticked in Google Calendar and that both scopes were granted. |
+| Choppy sound | Try closer to the router. Chani makes no other internet requests during a conversation. |
 
-To support the project financially, visit the [GitHub Sponsors page](https://github.com/sponsors/meganetaaan/).
+## Privacy and cost
+
+- Your voice goes to OpenAI. A camera photo is sent only when you ask it to look (`store:false`).
+- Weather sends only coordinates to Open-Meteo. The device never logs conversation text or keys.
+- **Your key sits on the SD card in plain text.** Don't give the card away or lose it.
+- The key's owner pays OpenAI. Set a [usage limit](https://platform.openai.com/settings/organization/limits).
+
+## Build it yourself · Contribute
+
+- Set up the toolchain from [firmware/README.md](./firmware/README.md) (Moddable SDK, ESP-IDF), then
+  `npm run mod:build -- --mode=release mods/examples/openai_live_webrtc/manifest.release.json`
+- Chani's code: `firmware/mods/examples/openai_live_webrtc/`
+- Tests: `npm run test:openai-live`
+- Report bugs and ideas in [Issues](https://github.com/toshiya01/chani-stackchan/issues); send fixes as pull requests. Never commit keys or Wi-Fi passwords.
 
 ## License
 
-The resources in this repository are distributed under the Apache License 2.0.
-See [LICENSE](./LICENSE).
-
-## BibTeX
-
-```bibtex
-@misc{stackchan,
-  author       = {Shinya Ishikawa and the Stack-chan community},
-  title        = {Stack-chan: A JavaScript-driven Super-kawaii Robot},
-  year         = {2021},
-  howpublished = {\url{https://github.com/stack-chan/stack-chan}},
-  note         = {Open-source hardware and software.},
-}
-```
+- Code: [Apache License 2.0](./LICENSE), the same as Stack-chan
+- Korean font `StackchanKO-Medium`: a subset of NanumSquare Neo (© NAVER Corp.), [SIL Open Font License 1.1](./firmware/host/modules/ui/assets/fonts/StackchanKO-Medium.OFL.txt)
+- The original Stack-chan README: [docs/upstream](./docs/upstream/README.md)

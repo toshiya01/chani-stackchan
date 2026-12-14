@@ -1,118 +1,135 @@
-# ｽﾀｯｸﾁｬﾝ(Stack-chan)
+# チャニ — おしゃべりするｽﾀｯｸﾁｬﾝ ファームウェア
 
-[![ファームウェアのビルド](https://github.com/stack-chan/stack-chan/actions/workflows/build.yml/badge.svg)](https://github.com/stack-chan/stack-chan/actions/workflows/build.yml)
-[![Discordサーバへの招待](https://img.shields.io/badge/Discord-Join%20server-5865F2?logo=discord&logoColor=white)](https://discord.gg/eGhd9adnBm)
+[English](./README.md) · [한국어](./README_ko.md) · **日本語**
 
-[English](./README.md)
+**チャニ**は、M5Stack **CoreS3 ｽﾀｯｸﾁｬﾝ**を話し相手にするファームウェアです。
+頭をトンと触って話しかけると、OpenAI のリアルタイム音声ですぐに答え、表情を変え、うなずきます。
 
-![stackchan](./docs/images/stackchan.gif)
+公式の [ｽﾀｯｸﾁｬﾝ ファームウェア](https://github.com/stack-chan/stack-chan)（Apache 2.0）をもとにしています。標準の性格設定は韓国語ですが、日本語・英語でも話せます。
 
-ｽﾀｯｸﾁｬﾝはM5Stackで作られた、JavaScriptで動くオープンソースのｽｰﾊﾟｰｶﾜｲｲﾛﾎﾞｯﾄです。
+> このファームウェアには API キーが入っていません。各自の OpenAI キーを SD カードのファイルに書いて使います。
 
-このリポジトリは、M5StackChan CoreS3を標準構成とするファームウェア、ユーザーアプリケーション（MOD）、ブラウザー上の開発ツール、ケース、回路図を提供します。
+## できること
 
-- 動画: https://youtu.be/fZb_mF08xV0
-- 公式ハッシュタグ: [`#stackchan` | `#ｽﾀｯｸﾁｬﾝ` (JP)](https://twitter.com/search?q=%23stackchan%20OR%20%23%EF%BD%BD%EF%BE%80%EF%BD%AF%EF%BD%B8%EF%BE%81%EF%BD%AC%EF%BE%9D)
+| 分類 | 機能 |
+|---|---|
+| 会話 | リアルタイム音声会話（韓国語・英語・日本語）、話の途中で割り込み、ウェブ検索 |
+| 体 | 表情・目の形、話に合わせた首の動き、「上を向いて」「首を振って」などの言葉で動作 |
+| 生活 | タイマー・アラーム、毎日のお知らせ、ToDo リスト、天気、Google カレンダー（読む・予定追加） |
+| 記憶 | 「覚えて」と言ったことだけ覚える、「忘れて」で削除 |
+| 感覚 | カメラで見て説明、近づくと反応（近接センサー）、持ち上げ・トントンに反応、暗いと夜モード |
+| 遊び | じゃんけん・しりとり・20の扉、RFID カードで衣装（顔）を変える、ミニゲーム |
+| 設定 | 声で音量・声の種類を変更、スマホ（Bluetooth）から設定 |
 
-## 始め方
+## 必要なもの
 
-初めてｽﾀｯｸﾁｬﾝを使う場合は、組み立て済みのM5StackChanを用意し、Webツールから始めるのが簡単です。
+- M5Stack **CoreS3** ｽﾀｯｸﾁｬﾝ（M5StackChan）
+- USB-C データケーブル、Chrome または Edge が使えるパソコン
+- microSD カード（FAT32、32GB 以下推奨）
+- [OpenAI API キー](https://platform.openai.com/api-keys) — **使った分だけ料金がかかります。** 利用上限を必ず設定してください。
 
-### 1. M5StackChanを用意する
+## インストール（約30分）
 
-M5StackChan AIデスクトップロボット（K151）単体で始められます。
-ジョイスティックコントローラーは任意です。
+### 1. ブラウザでファームウェアを書き込む（かんたん）
 
-- 国内: [M5StackChan本体](https://ssci.to/11129)
-- 国内: [M5StackChan本体とジョイスティックコントローラー](https://ssci.to/11131)
-- 海外: [M5Stack公式ストア](https://shop.m5stack.com/products/stackchan-kawaii-co-created-open-source-ai-desktop-robot)
+1. ｽﾀｯｸﾁｬﾝを USB でパソコンにつなぎます。
+2. Chrome か Edge で **[チャニ インストールページ](https://toshiya01.github.io/chani-stackchan/)** を開きます。
+3. **インストール** を押し、ｽﾀｯｸﾁｬﾝのポートを選んで **Install** を押します。
+4. 完了と出たら、背面のリセットボタンを一度押します。
 
-### 2. ファームウェアを書き込む
+> インストールページは本体の設定（Wi-Fi・記憶）を消しません。まっさらにしたいときは「Erase device」にチェックを入れてください。
 
-M5StackChanをデータ通信対応のUSBケーブルでPCへ接続し、ChromeまたはEdgeで[Webファームウェア書き込み](https://stack-chan.github.io/stack-chan/web/flash/)を開きます。
-機種には「M5StackChan CoreS3」を選択してください。
-Moddable SDKやESP-IDFのセットアップは不要です。
+### 1-1. コマンドで書き込む（上級）
 
-> [!IMPORTANT]
-> このリポジトリのファームウェアを書き込むと、M5Stackの工場出荷ファームウェアは置き換えられます。
-> 元へ戻す場合は、[M5Stack公式ドキュメント](https://docs.m5stack.com/ja/StackChan)の復元手順に従ってM5Burnerを使用してください。
+[Releases](https://github.com/toshiya01/chani-stackchan/releases) から `chani-cores3-v1.0.0.bin` をダウンロードして:
 
-[![Webファームウェア書き込みの画面](./docs/images/web-tools/firmware-installer-ja.png)](https://stack-chan.github.io/stack-chan/web/flash/)
+```bash
+pip install esptool
+esptool --chip esp32s3 write-flash 0x0 chani-cores3-v1.0.0.bin
+```
 
-### 3. MODを試す
+> このファイル1つで書き込むと設定領域も消えます（初回インストール用）。設定を残して更新するときは Releases の部品ファイルを使います:
+> `esptool --chip esp32s3 write-flash 0x0 bootloader.bin 0x8000 partition-table.bin 0x10000 chani-app.bin 0xfa0000 chani-mod.xsa`
 
-公開MODやミニアプリは[MOD Gallery](https://stack-chan.github.io/stack-chan/web/mod-gallery/)から探せます。
-試したいMODを選び、シミュレーターで試すか実機へ書き込めます。
-ブロックで作られたサンプルは、そのままブロックエディタで開いて変更できます。
+### 2. SD カードに設定ファイルを置く
 
-[![MOD Galleryの画面](./docs/images/web-tools/mod-gallery-ja.png)](https://stack-chan.github.io/stack-chan/web/mod-gallery/)
+1. [`docs/chani/chani.example.json`](./docs/chani/chani.example.json) をダウンロードし、名前を **`chani.json`** に変えます。
+2. テキストエディタで開き、`openaiApiKey` と `wifi` の名前・パスワードを自分のものにします。
+3. SD カードの **いちばん上（フォルダの外）** に保存し、カードを差してリセットします。
 
-## Webツール
+起動のたびにこのファイルを読んで本体に保存します。値を変えたいときはファイルを直して再起動してください。
 
-[ｽﾀｯｸﾁｬﾝ Webツール](https://stack-chan.github.io/stack-chan/web/)を使うと、セットアップ、設定、MOD制作をブラウザーから進められます。
+### 3. 話しかける
 
-[![ｽﾀｯｸﾁｬﾝ Webツールのトップ画面](./docs/images/web-tools/web-tools-ja.png)](https://stack-chan.github.io/stack-chan/web/)
+顔が表示されたら **頭をトン** と触って話しかけます。
 
-| ツール | 用途 |
-| --- | --- |
-| [ファームウェア書き込み](https://stack-chan.github.io/stack-chan/web/flash/) | 対応するM5StackへUSB経由でファームウェアを書き込む |
-| [設定](https://stack-chan.github.io/stack-chan/web/preference/) | BLE経由でWi-Fiや本体設定を変更する |
-| [MOD Gallery](https://stack-chan.github.io/stack-chan/web/mod-gallery/) | 公開済みのMODを探し、試し、実機へ書き込む |
-| [ブロックエディタ](https://stack-chan.github.io/stack-chan/web/editor/) | BlocklyでMODを作り、シミュレーターや実機で動かす |
-| [Shape顔エディタ](https://stack-chan.github.io/stack-chan/web/face-editor/) | 目と口を配置してカスタムFaceを作る |
-| [シミュレーター](https://stack-chan.github.io/stack-chan/web/simulator/) | WebAssembly版ファームウェアと3DモデルでMODを試す |
-| [MediaPipe BLE追従](https://stack-chan.github.io/stack-chan/web/mediapipe/) | カメラで捉えた顔と手の動きをBLEで送る |
+- 「こんにちは、あなたは誰？」
+- 「今日の天気は？」・「3分タイマーをセットして」・「今週の予定を教えて」
+- 「できるだけ上を向いたままでいて」・「首を振って」
+- 「もっと大きな声で」・「声を変えて」
+- 「私の誕生日は5月3日。覚えて」
+- 「前に何が見える？」（カメラ）
 
-[![ブロックエディタの画面](./docs/images/web-tools/block-editor-ja.png)](https://stack-chan.github.io/stack-chan/web/editor/)
+会話を終えるときは、もう一度頭をトンと触ります。
 
-## 対応ハードウェア
+## 設定ファイルの項目（`chani.json`）
 
-配布ファームウェアは、M5Stack、M5Stack Core2、M5Stack CoreS3、M5StackChan CoreS3に対応します。
-標準構成と実機リリース検証の対象はM5StackChan CoreS3です。
+| 項目 | 意味 | 例 |
+|---|---|---|
+| `openaiApiKey` | **必須。** OpenAI API キー | `"sk-..."` |
+| `wifi` | Wi-Fi の名前・パスワード | `{"ssid":"...","password":"..."}` |
+| `wifiNetworks` | 追加で覚える Wi-Fi（最大10個、電波の強いものに接続） | `[{"ssid":"...","password":"..."}]` |
+| `language` | 画面の言語 `ko` / `en` / `ja` / `zh-CN` | `"ja"` |
+| `timezone` | タイムゾーン | `"Asia/Tokyo"` |
+| `robotName` | ロボットの名前 | `"チャニ"` |
+| `userName` | あなたの呼び名（空なら名前なし） | `"たろう"` |
+| `voice` | 声 `noeul`（韓国語女性）`marin` `cedar` `harema`（日本語女性）`shida`（日本語男性）`gleam` `meridian` | `"harema"` |
+| `weatherCity` | 天気の都市と座標（標準はソウル） | `{"name":"東京","latitude":35.68,"longitude":139.69}` |
+| `extraInstructions` | 性格・話し方に追加する指示（1500字まで） | `"いつも日本語で短く答えて"` |
+| `webSearch` / `camera` / `proximity` | ウェブ検索 / カメラ / 近接反応を切るときは `false` | `true` |
+| `googleCalendar` | Google カレンダー連携（上級、下記参照） | |
 
-Stack-chan RTとタカオ版Core2 + SG90向けのファームウェアは、ソースからビルドできます。
-機種ごとのコマンドと制約は[ファームウェアの説明](./firmware/README_ja.md)を参照してください。
+日本語で話してほしいときは `"extraInstructions": "いつも日本語で答えて。"` と、日本語の声を設定してください。
 
-自作する場合は、[ケース](./case/README_ja.md)で必要な部品と組み立て方を確認してください。
-基板情報は[回路図](./schematics/README_ja.md)で確認できます。
+**スマホから設定:** SD カードの代わりに、Chrome の ｽﾀｯｸﾁｬﾝ Web ツール（Bluetooth）→ 設定 →「チャニ（OpenAI）」でキー・名前・声を入れられます。スマホで入れた値がカードより優先されます。
 
-## リポジトリの構成
+### Google カレンダー（上級）
 
-- [firmware](./firmware/): ホストファームウェア、モジュール、MOD、開発スクリプト
-- [web](./web/): ファームウェア書き込み、設定、エディタ、Gallery、シミュレーター
-- [case](./case/): 3Dプリント用のケースデータ
-- [schematics](./schematics/): 回路図と基板レイアウト
-- [docs](./docs/): ロードマップ、仕様、運用文書、リリースノート
+Google Cloud で OAuth クライアント（デスクトップアプリ）を作り、Calendar API を有効にして、下記の権限で refresh token を取得し `chani.json` に入れます。
 
-## 開発
+```json
+"googleCalendar": { "clientId": "...", "clientSecret": "...", "refreshToken": "..." }
+```
 
-- [ファームウェア開発](./firmware/README_ja.md)
-- [MOD開発](./firmware/mods/README_ja.md)
-- [ファームウェアAPI](./firmware/docs/api_ja.md)
-- [コントリビューションガイド](./CONTRIBUTING.md)
-- [最新リリース](https://github.com/stack-chan/stack-chan/releases/latest)
-- [開発ロードマップ](./docs/ROADMAP_ja.md)
+必要な権限: `calendar.events`（予定の読み取り・追加）、`calendar.calendarlist.readonly`（共有カレンダー一覧）。Google カレンダーでチェックされたカレンダーを10個まで、1週間分の予定を30件まで読みます。
 
-## コントリビューション
+## トラブルシューティング
 
-機能追加の提案、バグ報告、Pull Requestを歓迎します。
-[コントリビューションガイド](./CONTRIBUTING.md)を確認するか、[Issue](https://github.com/stack-chan/stack-chan/issues)を作成してください。
+| 症状 | 対処 |
+|---|---|
+| 書き込み直後に画面が灰色・黒 | リセットボタンをもう一度押します（書き込み直後の初回起動でたまに起きます）。 |
+| 頭を触っても答えない | `chani.json` がカードのいちばん上にあるか、キーが正しいか、Wi-Fi が 2.4GHz かを確認してください。 |
+| 画面に `?` が出る | フォントにない文字です。Issue で知らせてください。 |
+| 予定を知らない | そのカレンダーが Google カレンダーでチェックされているか、権限を2つとも許可したかを確認してください。 |
+| 音が途切れる | ルーターの近くで試してください。会話中はほかのインターネット通信をしない作りです。 |
 
-開発を資金面で支援する場合は、[GitHub Sponsors](https://github.com/sponsors/meganetaaan/)を利用できます。
+## プライバシーと料金
+
+- 会話の音声は OpenAI に送られます。カメラの写真は「見て」と頼んだときだけ送ります（`store:false`）。
+- 天気は座標だけを Open-Meteo に送ります。本体は会話の内容やキーをログに残しません。
+- **SD カードにキーがそのまま入っています。** カードを人に渡したり、なくしたりしないでください。
+- OpenAI の料金はキーの持ち主にかかります。[利用上限](https://platform.openai.com/settings/organization/limits)を設定してください。
+
+## 自分でビルド・コントリビュート
+
+- [firmware/README.md](./firmware/README.md) の開発環境（Moddable SDK、ESP-IDF）を用意して、
+  `npm run mod:build -- --mode=release mods/examples/openai_live_webrtc/manifest.release.json`
+- チャニのコード: `firmware/mods/examples/openai_live_webrtc/`
+- テスト: `npm run test:openai-live`
+- バグやアイデアは [Issues](https://github.com/toshiya01/chani-stackchan/issues) へ、修正は Pull Request でお願いします。キーや Wi-Fi パスワードをコミットしないよう注意してください。
 
 ## ライセンス
 
-このリポジトリ配下のリソースはApache License 2.0のもとで配布されています。
-[LICENSE](./LICENSE)を確認してください。
-
-## BibTeX
-
-```bibtex
-@misc{stackchan,
-  author       = {Shinya Ishikawa and the Stack-chan community},
-  title        = {Stack-chan: A JavaScript-driven Super-kawaii Robot},
-  year         = {2021},
-  howpublished = {\url{https://github.com/stack-chan/stack-chan}},
-  note         = {Open-source hardware and software.},
-}
-```
+- コード: [Apache License 2.0](./LICENSE)（元の ｽﾀｯｸﾁｬﾝと同じ）
+- 韓国語フォント `StackchanKO-Medium`: NanumSquare Neo（© NAVER Corp.）のサブセット、[SIL Open Font License 1.1](./firmware/host/modules/ui/assets/fonts/StackchanKO-Medium.OFL.txt)
+- 元の ｽﾀｯｸﾁｬﾝ README: [docs/upstream](./docs/upstream/README_ja.md)

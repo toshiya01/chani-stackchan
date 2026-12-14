@@ -1,0 +1,15 @@
+{
+  "openaiApiKey": "sk-...your key...",
+  "wifi": { "ssid": "MyHomeWiFi", "password": "wifi-password" },
+  "wifiNetworks": [{ "ssid": "MyPhoneHotspot", "password": "hotspot-password" }],
+  "language": "ko",
+  "timezone": "Asia/Seoul",
+  "robotName": "채니",
+  "userName": "",
+  "voice": "noeul",
+  "weatherCity": { "name": "서울", "latitude": 37.5665, "longitude": 126.978 },
+  "extraInstructions": "",
+  "webSearch": true,
+  "camera": true,
+  "proximity": true
+}

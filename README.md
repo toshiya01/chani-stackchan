@@ -117,7 +117,7 @@ Scopes: `calendar.events` (read and add events) and `calendar.calendarlist.reado
 | Gray or black screen right after flashing | Press reset once more (it sometimes happens on the first boot after flashing). |
 | No answer when you tap the head | Check that `chani.json` is at the top of the card, that the key is right, and that the Wi-Fi is 2.4 GHz. |
 | `?` on screen | A character missing from the font. Please open an issue. |
-| It does not know your events | Make sure that calendar is ticked in Google Calendar and that both scopes were granted. |
+| It does not know your events | Make sure that calendar is ticked in Google Calendar and that both scopes were granted. If you signed in a while ago, sign in again and put the new `googleCalendar` values in `chani.json`. |
 | Choppy sound | Try closer to the router. Chani makes no other internet requests during a conversation. |
 
 ## Privacy and cost

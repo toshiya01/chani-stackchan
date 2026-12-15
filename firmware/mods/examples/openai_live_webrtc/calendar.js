@@ -155,7 +155,10 @@ export function createCalendar({ request, config, now, sleep = async () => {}, l
           : await again(() => request(API_HOST, LIST_PATH, { headers })).then(
               (reply) => shownCalendars(reply?.items),
               // An older sign-in may lack the calendar-list permission: read the user's own one only.
-              () => ['primary'],
+              () => {
+                log('[openai-live] calendar list not allowed: reading the primary calendar only (sign in again)\n')
+                return ['primary']
+              },
             )
         const read = async (id) =>
           (await again(() => request(API_HOST, eventsPath(today, id), { headers })))?.items ?? []
@@ -196,6 +199,12 @@ export function createCalendar({ request, config, now, sleep = async () => {}, l
     pending: () => pending.length,
     // How long ago the events were last read; Infinity before the first read.
     age: () => now() - fetchedAt,
-    note: () => (now() - fetchedAt < STALE_MS ? note : ''),
+    // Counts only: the events themselves never go to the log.
+    note() {
+      const fresh = now() - fetchedAt < STALE_MS
+      const age = fetchedAt === -Infinity ? 'never' : `${Math.round((now() - fetchedAt) / 60000)}m`
+      log(`[openai-live] calendar note ${fresh ? `${items.length} events` : 'none'} age=${age}\n`)
+      return fresh ? note : ''
+    },
   }
 }

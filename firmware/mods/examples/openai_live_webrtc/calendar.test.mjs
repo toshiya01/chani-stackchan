@@ -139,7 +139,11 @@ test('a failed sync keeps the waiting events and logs only the status', async ()
   await f.calendar.refresh()
   assert.equal(f.calendar.pending(), 1)
   assert.equal(f.calendar.note(), '')
-  assert.deepEqual(f.logs, ['[openai-live] calendar failed: HTTP 401\n'])
+  // The status, and a count-only line for the note; never the events or tokens.
+  assert.deepEqual(f.logs, [
+    '[openai-live] calendar failed: HTTP 401\n',
+    '[openai-live] calendar note none age=never\n',
+  ])
   for (let i = 0; i < MAX_PENDING; i++) f.calendar.add({ title: `일 ${i}`, start: '2026-12-12T14:00', minutes: 30 })
   assert.equal(f.calendar.pending(), MAX_PENDING)
   assert.equal(f.calendar.add({ title: '넘침', start: '2026-12-12T14:00', minutes: 30 }), 'full')

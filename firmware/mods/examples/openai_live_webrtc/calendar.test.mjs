@@ -179,3 +179,90 @@ test('a request that fails without a status is tried once more; a new event is n
   assert.equal(naps, 2)
   assert.equal(calendar.age(), 0)
 })
+
+// A calendar server whose requests can be made to fail without a status (a dropped connection).
+function flaky() {
+  const broken = { list: 0, shared: 0 }
+  const logs = []
+  let clock = NOW.getTime()
+  const event = (summary) => ({ summary, start: { dateTime: new Date(2026, 11, 11, 15, 0).toISOString() } })
+  const calendar = createCalendar({
+    config,
+    now: () => clock,
+    log: (line) => logs.push(line),
+    request: async (host, path) => {
+      if (host === TOKEN_HOST) return { access_token: 'tok' }
+      if (path.includes('calendarList')) {
+        if (broken.list-- > 0) throw new Error('')
+        return {
+          items: [
+            { id: 'me', primary: true },
+            { id: 'shared', selected: true },
+          ],
+        }
+      }
+      if (path.includes('/shared/')) {
+        if (broken.shared-- > 0) throw new Error('')
+        return { items: [event('공유 일정')] }
+      }
+      return { items: [event('내 일정')] }
+    },
+  })
+  return { calendar, broken, logs, advance: (ms) => (clock += ms) }
+}
+
+test('a dropped request is tried three times before giving up', async () => {
+  const f = flaky()
+  f.broken.list = 2
+  await f.calendar.refresh()
+  assert.match(f.calendar.note(), /공유 일정/)
+  assert.equal(f.calendar.age(), 0)
+})
+
+test('when the calendar list cannot be read, the calendars known from before are still read', async () => {
+  const f = flaky()
+  await f.calendar.refresh()
+  f.advance(60 * 60 * 1000)
+  f.broken.list = 99
+  await f.calendar.refresh()
+  assert.match(f.calendar.note(), /공유 일정/)
+  assert.match(f.calendar.note(), /내 일정/)
+})
+
+test('a calendar that cannot be read this time keeps the events read before, and asks to try again', async () => {
+  const f = flaky()
+  await f.calendar.refresh()
+  f.advance(60 * 60 * 1000)
+  f.broken.shared = 99
+  await f.calendar.refresh()
+  assert.match(f.calendar.note(), /공유 일정/) // not silently dropped
+  assert.equal(f.calendar.age(), Infinity) // the next conversation start reads again
+  f.broken.shared = 0
+  await f.calendar.refresh()
+  assert.equal(f.calendar.age(), 0)
+})
+
+test('with nothing read before, a partial read is still told, and tried again', async () => {
+  const f = flaky()
+  f.broken.shared = 99
+  await f.calendar.refresh()
+  assert.match(f.calendar.note(), /내 일정/)
+  assert.equal(f.calendar.age(), Infinity)
+})
+
+test('a sign-in that may not list calendars reads the primary one and does not keep asking', async () => {
+  const logs = []
+  const calendar = createCalendar({
+    config,
+    now: () => NOW.getTime(),
+    log: (line) => logs.push(line),
+    request: async (host, path) => {
+      if (host === TOKEN_HOST) return { access_token: 'tok' }
+      if (path.includes('calendarList')) throw new Error('HTTP 403')
+      return { items: [] }
+    },
+  })
+  await calendar.refresh()
+  assert.equal(calendar.age(), 0)
+  assert.match(logs.join(''), /calendar list failed \(HTTP 403\)/)
+})

@@ -12,7 +12,7 @@ const MAX_EVENTS = 30
 const DAYS_AHEAD = 7
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 const STALE_MS = 3 * 60 * 60 * 1000
-const RETRY_MS = 1500
+const RETRY_PAUSES_MS = [1500, 3000]
 const MAX_CALENDARS = 10
 export const LIST_PATH = `/calendar/v3/users/me/calendarList?fields=${encodeURIComponent('items(id,primary,selected,hidden)')}`
 
@@ -110,16 +110,21 @@ export function createCalendar({ request, config, now, sleep = async () => {}, l
   let pending = []
   let items = []
   let inflight
+  let knownIds // the calendars of the last list that could be read
+  let byCalendar = new Map() // each calendar's events as last read
+  let complete = false // false when the last read missed something: read again soon
   // Seen on the device: a request right after boot, or right after another one, sometimes fails
-  // without a status. One more try after a pause; a refused request (HTTP 4xx/5xx) is not retried.
+  // without a status. Two more tries after a pause; a refused request (HTTP 4xx/5xx) is not retried.
   const again = async (send) => {
-    try {
-      return await send()
-    } catch (error) {
-      if (String(error?.message).startsWith('HTTP ')) throw error
-      await sleep(RETRY_MS)
-      return send()
+    for (const pause of RETRY_PAUSES_MS) {
+      try {
+        return await send()
+      } catch (error) {
+        if (String(error?.message).startsWith('HTTP ')) throw error
+        await sleep(pause)
+      }
     }
+    return send()
   }
   const sync = async () => {
     try {
@@ -150,32 +155,47 @@ export function createCalendar({ request, config, now, sleep = async () => {}, l
         log('[openai-live] calendar event added\n')
       }
       if (!added || fetchedAt === -Infinity) {
-        const ids = config.calendarId
-          ? [config.calendarId]
-          : await again(() => request(API_HOST, LIST_PATH, { headers })).then(
-              (reply) => shownCalendars(reply?.items),
-              // An older sign-in may lack the calendar-list permission: read the user's own one only.
-              () => {
-                log('[openai-live] calendar list not allowed: reading the primary calendar only (sign in again)\n')
-                return ['primary']
-              },
+        // One sync is a dozen requests and any of them can drop, so a calendar that cannot be
+        // read now keeps what was read before instead of silently losing its events.
+        let whole = true
+        let ids = config.calendarId ? [config.calendarId] : undefined
+        if (!ids) {
+          try {
+            ids = shownCalendars((await again(() => request(API_HOST, LIST_PATH, { headers })))?.items)
+            knownIds = ids
+          } catch (error) {
+            // An older sign-in may lack the calendar-list permission; a dropped request looks the same here.
+            // A refusal will not change by asking again; a dropped request with no list known might.
+            whole = knownIds !== undefined || String(error?.message).startsWith('HTTP ')
+            ids = knownIds ?? ['primary']
+            log(
+              `[openai-live] calendar list failed (${error?.message || error?.name || 'no reply'}): reading ${ids.length} known\n`,
             )
+          }
+        }
         const read = async (id) =>
           (await again(() => request(API_HOST, eventsPath(today, id), { headers })))?.items ?? []
-        let found = await read(ids[0] ?? 'primary')
+        const found = new Map([[ids[0] ?? 'primary', await read(ids[0] ?? 'primary')]])
         // A shared calendar that cannot be read is skipped; the user's own one must succeed.
         for (const id of ids.slice(1)) {
           try {
-            found = [...found, ...(await read(id))]
+            found.set(id, await read(id))
           } catch {
+            whole = false
+            if (byCalendar.has(id)) found.set(id, byCalendar.get(id))
             log('[openai-live] calendar skipped one\n')
           }
         }
-        items = (Array.isArray(found) ? found : []).sort((a, b) => startMs(a) - startMs(b)).slice(0, MAX_EVENTS)
+        byCalendar = found
+        items = [...found.values()]
+          .flat()
+          .sort((a, b) => startMs(a) - startMs(b))
+          .slice(0, MAX_EVENTS)
         fetchedAt = now()
+        complete = whole
       }
       note = calendarNote(items, today)
-      log('[openai-live] calendar ok\n')
+      log(`[openai-live] calendar ok${complete ? '' : ' (partial, will read again)'}\n`)
     } catch (error) {
       log(`[openai-live] calendar failed: ${error?.message || error?.name || 'no reply'}\n`)
     } finally {
@@ -197,8 +217,8 @@ export function createCalendar({ request, config, now, sleep = async () => {}, l
       return 'queued'
     },
     pending: () => pending.length,
-    // How long ago the events were last read; Infinity before the first read.
-    age: () => now() - fetchedAt,
+    // How long ago the events were last read whole; Infinity before that, or after a read that missed something.
+    age: () => (complete ? now() - fetchedAt : Infinity),
     // Counts only: the events themselves never go to the log.
     note() {
       const fresh = now() - fetchedAt < STALE_MS

@@ -3,6 +3,7 @@
 import Modules from 'modules'
 import { createBacklight, createIdleSleep, createLiftTap, createNightWatch } from 'openai-live-body-senses'
 import { createFriendGreeter, FRIEND_SERVICE, HELLO, helloPayload } from 'openai-live-friends'
+import { createPetting } from 'openai-live-head-tap'
 import { createImuReaction, DIZZY_STEP_MS, DIZZY_STEPS } from 'openai-live-imu-reaction'
 import { persona } from 'openai-live-persona'
 import { createProximity } from 'openai-live-proximity'
@@ -387,4 +388,28 @@ export function createHearers(features) {
   return (fragment) => {
     for (const hear of hearers) hear(fragment)
   }
+}
+
+// Being petted on the head: a happy face with hearts and a pink glow; in a conversation Chani
+// says so, otherwise a small rising chime. Listens to the head panel itself (petting:false turns it off).
+export function startPetting({ robot, settings, expressions, flashLed, say, idle, wake }) {
+  const panel = robot.touchPanel ?? robot.input?.touchPanel
+  if (settings.petting === false || !panel?.subscribe) return
+  panel.subscribe(
+    createPetting({
+      onPet: () => {
+        wake()
+        trace('[openai-live] petted\n')
+        expressions?.show('happy')
+        flashLed(90, 30, 50, 3000)
+        if (idle())
+          chime(robot, [
+            [1175, 90],
+            [1568, 90],
+            [2093, 160],
+          ])
+        else say('사용자가 방금 네 머리를 쓰다듬어 줬어. 기분 좋아서 짧게 좋아해.')
+      },
+    }),
+  )
 }

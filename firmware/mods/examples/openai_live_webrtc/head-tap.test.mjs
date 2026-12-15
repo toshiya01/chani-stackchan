@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createHeadTap } from './head-tap.js'
+import { createHeadTap, createPetting } from './head-tap.js'
 
 // Events carry ticks; the fake clock fires pending timers as time passes.
 function run(events, endAt = 10000) {
@@ -155,4 +155,75 @@ test('a touch exactly one report gap (1.0 s) after petting is still petting', ()
     ]),
     { taps: 0, swipes: 0 },
   )
+})
+
+function pets(events) {
+  let count = 0
+  const feel = createPetting({ onPet: () => count++ })
+  for (const [gesture, ticks] of events) feel({ gesture, ticks })
+  return count
+}
+
+test('two strokes in a row are petting, in either direction', () => {
+  assert.equal(
+    pets([
+      ['press', 0],
+      ['backwardSwipe', 300],
+      ['release', 600],
+      ['press', 1200],
+      ['backwardSwipe', 1500],
+      ['release', 1800],
+    ]),
+    1,
+  )
+})
+
+test('slow strokes without any swipe event count too', () => {
+  assert.equal(
+    pets([
+      ['press', 0],
+      ['release', 900],
+      ['press', 1400],
+      ['release', 2300],
+    ]),
+    1,
+  )
+})
+
+test('three quick pats are petting; one tap or one long press is not', () => {
+  assert.equal(
+    pets([
+      ['press', 0],
+      ['release', 200],
+      ['press', 600],
+      ['release', 800],
+      ['press', 1200],
+      ['release', 1400],
+    ]),
+    1,
+  )
+  assert.equal(
+    pets([
+      ['press', 0],
+      ['release', 200],
+    ]),
+    0,
+  )
+  assert.equal(
+    pets([
+      ['press', 0],
+      ['release', 4000],
+    ]),
+    0,
+  )
+})
+
+test('petting that goes on reacts once, then again after a rest', () => {
+  const strokes = (from) => [
+    ['press', from],
+    ['forwardSwipe', from + 300],
+    ['release', from + 600],
+  ]
+  assert.equal(pets([...strokes(0), ...strokes(1000), ...strokes(2000), ...strokes(3000)]), 1)
+  assert.equal(pets([...strokes(0), ...strokes(1000), ...strokes(9000), ...strokes(10000)]), 2)
 })

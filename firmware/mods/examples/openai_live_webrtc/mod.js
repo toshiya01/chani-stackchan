@@ -13,6 +13,7 @@ import {
   startFriends,
   startImuReactions,
   startNightMode,
+  startPetting,
   startProximity,
   startPuppet,
   startScreenSaver,
@@ -788,6 +789,7 @@ export function onContextCreated(robot, options) {
       lookForCard(CARD_LOOK_DELAYS_MS)
     onHeadTap(event)
   }
+  startPetting(senses)
   if (touchPanel?.subscribe) touchPanel.subscribe(onHeadTouch)
   else if (touchPanel) touchPanel.onEvent = onHeadTouch
   // The host draws Hangul only when its display language is Korean.

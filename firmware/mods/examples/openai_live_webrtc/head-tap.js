@@ -49,3 +49,46 @@ export function createHeadTap({ onTap, onSwipe, later, cancel }) {
     }
   }
 }
+
+// Petting. The host only sees it when a forward and a backward swipe both arrive within 1.5 s,
+// which the three-zone panel rarely reports, so stroking one way never counted. Here a stroke is
+// a swipe or a touch held longer than a tap, and petting is two strokes, or three pats, in a row.
+const PET_WINDOW_MS = 3000
+const PET_AGAIN_MS = 6000
+
+export function createPetting({ onPet }) {
+  let pressedAt
+  let stroked = false // this touch already counted as a stroke
+  let strokes = []
+  let pats = []
+  let pettedAt = -Infinity
+  const recent = (times, t) => times.filter((at) => t - at <= PET_WINDOW_MS)
+  const check = (t) => {
+    strokes = recent(strokes, t)
+    pats = recent(pats, t)
+    if (strokes.length < 2 && pats.length < 3) return
+    strokes = []
+    pats = []
+    if (t - pettedAt < PET_AGAIN_MS) return
+    pettedAt = t
+    onPet()
+  }
+  return (event) => {
+    const t = event.ticks
+    if (event.gesture === 'press') {
+      pressedAt = t
+      stroked = false
+    } else if (event.gesture === 'forwardSwipe' || event.gesture === 'backwardSwipe') {
+      if (stroked) return
+      stroked = true
+      strokes.push(t)
+      check(t)
+    } else if (event.gesture === 'release' && pressedAt !== undefined) {
+      const held = t - pressedAt
+      pressedAt = undefined
+      if (!stroked && held > TAP_MAX_MS) strokes.push(t)
+      else if (!stroked) pats.push(t)
+      check(t)
+    }
+  }
+}

@@ -308,7 +308,6 @@ export function onContextCreated(robot, options) {
     }
   }
   // Only what the user asked to remember; the words themselves never go to the log.
-  // One saved text per feature.
   const pref = (key) => ({ read: () => String(readPref(key) ?? ''), write: (text) => savePref(key, text) })
   const memory = createMemory(pref('memory'))
   trace(`[openai-live] memories ${memory.list().length}\n`)
@@ -364,7 +363,6 @@ export function onContextCreated(robot, options) {
     volume: () => sound().volume,
     later: (fn, ms) => Timer.set(fn, ms),
     ms: RECONNECT_MS,
-    log: trace,
   })
   const setVoice = (voice) => {
     if (!Object.hasOwn(VOICES, voice) || voice === sound().voice) return false

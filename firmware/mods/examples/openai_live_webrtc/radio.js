@@ -48,7 +48,7 @@ export const radioAfterAnswer = ({ radio, stopSession, setVolume, later, ms }) =
     }, ms))
 
 // Radio for this robot (radio:false turns it off): the player and the tool's action.
-export function startRadio({ robot, settings, stopSession, volume, later, ms, log }) {
+export function startRadio({ robot, settings, stopSession, volume, later, ms, log = globalThis.trace }) {
   const radio = settings.radio === false ? undefined : createRadio({ webRadio: robot.audio?.webRadio, log })
   const setVolume = () => {
     // The spoken volume runs 0.2-2; the host's takes 0-1.

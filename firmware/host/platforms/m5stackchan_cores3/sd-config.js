@@ -64,6 +64,7 @@ export function planSdConfig(source) {
       tiltAnswer: flag(config.tiltAnswer),
       nightQuiet: flag(config.nightQuiet),
       visitorPhoto: flag(config.visitorPhoto),
+      petting: flag(config.petting),
       // Bearer token for notes from the user's computer (MCP); the MOD needs 32+ characters.
       mcpToken: text(config.mcpToken, 100),
       googleCalendar: calendar(config.googleCalendar),

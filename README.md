@@ -17,7 +17,7 @@ Built on the official [Stack-chan firmware](https://github.com/stack-chan/stack-
 | Body | Expressions and eye shapes, head motion while talking, spoken commands like "look up" or "shake your head" |
 | Daily life | Timers and alarms, daily reminders, to-do list, weather, Google Calendar (read and add events) |
 | Memory | Remembers only what you ask it to remember; "forget it" deletes |
-| Senses | Look through the camera and describe, react when you come close (proximity), react to being lifted or tapped, night mode in the dark |
+| Senses | Look through the camera and describe, react when you come close (proximity), react to being lifted or tapped, petting the head (two strokes or three pats give hearts), night mode in the dark |
 | Play | Rock-paper-scissors, word-chain and twenty questions, RFID cards for costumes (faces), mini-games |
 | Settings | Change volume and voice by talking, Korean menus, settings from a phone over Bluetooth |
 | Listen | Internet radio ("play the radio"; a tap on the head stops it) |
@@ -91,7 +91,7 @@ Tap the head again to end the conversation.
 | `weatherCity` | Weather city and coordinates (default Seoul) | `{"name":"Tokyo","latitude":35.68,"longitude":139.69}` |
 | `extraInstructions` | Added to the persona (up to 1500 characters) | `"Answer in English, briefly."` |
 | `webSearch` / `camera` / `proximity` | Set `false` to turn off web search / camera / proximity reactions | `true` |
-| `radio` / `nightQuiet` | Set `false` to turn off radio / quieter night voice | `true` |
+| `radio` / `nightQuiet` / `petting` | Set `false` to turn off radio / quieter night voice / petting reaction | `true` |
 | `visitorPhoto` | `true` checks someone who comes close with one photo and greets them (the photo goes to OpenAI, up to 10 a day) | `false` |
 | `mcpToken` | Secret (32+ characters) for notes from your computer; served at `http://<chani-address>:8080/mcp` on the same Wi-Fi | |
 | `googleCalendar` | Google Calendar link (advanced, see below) | |

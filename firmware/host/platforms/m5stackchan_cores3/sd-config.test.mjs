@@ -21,6 +21,7 @@ test('a full file becomes Wi-Fi, language, time and 채니 settings', () => {
       tiltAnswer: true,
       nightQuiet: false,
       visitorPhoto: true,
+      petting: false,
       mcpToken: ' tttttttttttttttttttttttttttttttttttttttt ',
       googleCalendar: { clientId: 'a', clientSecret: 'b', refreshToken: 'c' },
       unknown: 1,
@@ -38,6 +39,7 @@ test('a full file becomes Wi-Fi, language, time and 채니 settings', () => {
   assert.equal(settings.tiltAnswer, true)
   assert.equal(settings.nightQuiet, false)
   assert.equal(settings.visitorPhoto, true)
+  assert.equal(settings.petting, false)
   assert.equal(settings.mcpToken, 'tttttttttttttttttttttttttttttttttttttttt')
   assert.deepEqual(settings.weatherCity, { name: '부산', latitude: 35.18, longitude: 129.08 })
   assert.deepEqual(settings.googleCalendar, { clientId: 'a', clientSecret: 'b', refreshToken: 'c' })

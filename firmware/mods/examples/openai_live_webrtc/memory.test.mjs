@@ -26,12 +26,16 @@ test('remembered facts are saved, trimmed and not repeated', () => {
   assert.equal(s.box.writes, 2)
 })
 
-test('memories survive a restart and stop at the limit', () => {
+test('memories survive a restart, and the oldest makes room at the limit', () => {
   const s = store()
   const memory = createMemory(s)
   for (let i = 0; i < MAX_MEMORIES; i++) assert.equal(memory.add(`기억 ${i}`), 'saved')
-  assert.equal(memory.add('하나 더'), 'full')
-  assert.equal(createMemory(s).list().length, MAX_MEMORIES)
+  assert.equal(memory.add('하나 더'), 'saved')
+  assert.equal(memory.add('기억 1'), 'known')
+  const kept = createMemory(s).list()
+  assert.equal(kept.length, MAX_MEMORIES)
+  assert.equal(kept[0], '기억 1')
+  assert.equal(kept.at(-1), '하나 더')
   assert.deepEqual(createMemory(store('not json')).list(), [])
   assert.deepEqual(createMemory(store('{"a":1}')).list(), [])
 })
@@ -49,5 +53,12 @@ test('forgetting removes the matching facts, or everything', () => {
 
 test('the note lists the facts for the model, and is empty without any', () => {
   assert.equal(memoryNote([]), '')
-  assert.equal(memoryNote(['가', '나']), ' 사용자가 기억해 달라고 한 것: 1) 가 2) 나 필요할 때 자연스럽게 써.')
+  assert.equal(memoryNote(['가', '나']), ' 네가 기억하고 있는 것: 1) 가 2) 나 필요할 때 자연스럽게 써.')
+})
+
+test('the persona tells the model to keep important facts on its own, but not secrets', async () => {
+  const PERSONA = (await import('./persona.js')).persona()
+  assert.match(PERSONA, /기억해.*하지 않아도/)
+  assert.match(PERSONA, /비밀번호/)
+  assert.doesNotMatch(PERSONA, /기억하라고 하지 않은 것은 저장하지 마/)
 })

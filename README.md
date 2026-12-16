@@ -16,7 +16,7 @@ Built on the official [Stack-chan firmware](https://github.com/stack-chan/stack-
 | Talk | Realtime voice conversation (Korean, English, Japanese), barge-in, web search |
 | Body | Expressions and eye shapes, head motion while talking, spoken commands like "look up" or "shake your head" |
 | Daily life | Timers and alarms, daily reminders, to-do list, weather, Google Calendar (read and add events) |
-| Memory | Remembers only what you ask it to remember; "forget it" deletes |
+| Memory | Remembers what you ask it to, and on its own the important things about you (name, likes, plans); newest 15 kept; "forget it" deletes |
 | Senses | Look through the camera and describe, react when you come close (proximity), react to being lifted or tapped, petting the head (two strokes or three pats give hearts), night mode in the dark |
 | Play | Rock-paper-scissors, word-chain and twenty questions, RFID cards for costumes (faces), mini-games |
 | Settings | Change volume and voice by talking, Korean menus, settings from a phone over Bluetooth |

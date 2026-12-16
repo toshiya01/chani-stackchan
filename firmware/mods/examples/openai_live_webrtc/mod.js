@@ -307,7 +307,7 @@ export function onContextCreated(robot, options) {
       return undefined
     }
   }
-  // Only what the user asked to remember; the words themselves never go to the log.
+  // What the user asked to remember and what the model kept on its own; the words themselves never go to the log.
   const pref = (key) => ({ read: () => String(readPref(key) ?? ''), write: (text) => savePref(key, text) })
   const memory = createMemory(pref('memory'))
   trace(`[openai-live] memories ${memory.list().length}\n`)

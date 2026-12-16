@@ -169,7 +169,7 @@ export function createTools({
     },
     {
       name: 'remember',
-      description: `Keep one fact for later conversations, only when the user asks you to remember it (기억해, 외워 둬). Write it as one short Korean sentence that stands alone (e.g. 사용자의 생일은 3월 2일). At most ${MAX_MEMORIES}.`,
+      description: `Keep one fact for later conversations: when the user asks you to remember it (기억해, 외워 둬), or on your own when you learn something lasting about the user (name, family, likes and dislikes, plans). Never passwords, card or ID numbers. Write it as one short Korean sentence that stands alone (e.g. 사용자의 생일은 3월 2일). Only the newest ${MAX_MEMORIES} are kept.`,
       parameters: {
         type: 'object',
         properties: { fact: { type: 'string' } },

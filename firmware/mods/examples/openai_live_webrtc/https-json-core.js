@@ -5,7 +5,13 @@
 // Bodies and headers can hold tokens, so nothing here is ever logged.
 const TIMEOUT_MS = 15000
 
-export function requestJson(platform, host, path, { method = 'GET', headers = {}, body } = {}, timeoutMs = TIMEOUT_MS) {
+export function requestJson(
+  platform,
+  host,
+  path,
+  { method = 'GET', headers = {}, body, onAbort } = {},
+  timeoutMs = TIMEOUT_MS,
+) {
   return new Promise((resolve, reject) => {
     const payload = body === undefined ? undefined : platform.encode(body)
     const chunks = []
@@ -42,6 +48,7 @@ export function requestJson(platform, host, path, { method = 'GET', headers = {}
       }, 0)
     }
     const timer = platform.schedule(() => finish(new Error('timeout')), timeoutMs)
+    onAbort?.(() => finish(new Error('interrupted')))
     try {
       client = platform.createClient({
         host,

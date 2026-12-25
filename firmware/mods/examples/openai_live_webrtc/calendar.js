@@ -103,7 +103,8 @@ export function eventBody({ title, start, minutes }) {
 
 const startMs = (item) => new Date(item?.start?.dateTime ?? `${item?.start?.date}T00:00`).getTime()
 
-// request(host, path, { method, headers, body }) resolves the parsed JSON body.
+// request(host, path, { method, headers, body, onAbort }) resolves the parsed JSON body; onAbort is
+// handed a function that ends the request early.
 export function createCalendar({ request, config, now, sleep = async () => {}, log = () => {} }) {
   let note = ''
   let fetchedAt = -Infinity
@@ -114,37 +115,51 @@ export function createCalendar({ request, config, now, sleep = async () => {}, l
   let knownIds // the calendars of the last list that could be read
   let byCalendar = new Map() // each calendar's events as last read
   let complete = false // false when the last read missed something: read again soon
+  let hurried = false // a conversation is waiting for this read to end
+  let enough = false // the events held will do for that conversation
+  let abort // ends the request or pause under way; never set while an event is being added
+  const known = () => now() - fetchedAt < STALE_MS
   // Seen on the device: a request right after boot, or right after another one, sometimes fails
   // without a status. Two more tries after a pause; a refused request (HTTP 4xx/5xx) is not retried.
-  const again = async (send) => {
+  const once = async (host, path, options) => {
+    if (hurried && enough) throw new Error('interrupted')
+    try {
+      return await request(host, path, { ...options, onAbort: (fn) => (abort = fn) })
+    } finally {
+      abort = undefined
+    }
+  }
+  const again = async (...args) => {
     for (const pause of RETRY_PAUSES_MS) {
       try {
-        return await send()
+        return await once(...args)
       } catch (error) {
-        if (String(error?.message).startsWith('HTTP ')) throw error
+        if (hurried || String(error?.message).startsWith('HTTP ')) throw error
         log(`[openai-live] calendar retry (${error?.message || error?.name || 'no reply'})\n`)
-        await sleep(pause)
+        await new Promise((resolve) => {
+          abort = resolve
+          void sleep(pause).then(resolve)
+        })
       }
     }
-    return send()
+    return once(...args)
   }
   const sync = async () => {
     const began = now()
+    enough = known()
     try {
       const token = (
-        await again(() =>
-          request(TOKEN_HOST, '/token', {
-            method: 'POST',
-            headers: { 'content-type': 'application/x-www-form-urlencoded' },
-            body: tokenBody(config),
-          }),
-        )
+        await again(TOKEN_HOST, '/token', {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: tokenBody(config),
+        })
       )?.access_token
       if (typeof token !== 'string' || !token) throw new Error('no access token')
       const headers = { authorization: `Bearer ${token}` }
       const today = new Date(now())
       let added = false
-      while (pending.length) {
+      while (pending.length && !hurried) {
         await request(API_HOST, calendarPath(config.calendarId), {
           method: 'POST',
           headers: { ...headers, 'content-type': 'application/json' },
@@ -164,7 +179,7 @@ export function createCalendar({ request, config, now, sleep = async () => {}, l
         let ids = config.calendarId ? [config.calendarId] : undefined
         if (!ids) {
           try {
-            ids = shownCalendars((await again(() => request(API_HOST, LIST_PATH, { headers })))?.items)
+            ids = shownCalendars((await again(API_HOST, LIST_PATH, { headers }))?.items)
             knownIds = ids
           } catch (error) {
             // An older sign-in may lack the calendar-list permission; a dropped request looks the same here.
@@ -176,9 +191,9 @@ export function createCalendar({ request, config, now, sleep = async () => {}, l
             )
           }
         }
-        const read = async (id) =>
-          (await again(() => request(API_HOST, eventsPath(today, id), { headers })))?.items ?? []
+        const read = async (id) => (await again(API_HOST, eventsPath(today, id), { headers }))?.items ?? []
         const found = new Map([[ids[0] ?? 'primary', await read(ids[0] ?? 'primary')]])
+        enough = true
         // A shared calendar that cannot be read is skipped; the user's own one must succeed.
         for (const id of ids.slice(1)) {
           try {
@@ -202,10 +217,12 @@ export function createCalendar({ request, config, now, sleep = async () => {}, l
         `[openai-live] calendar ok${complete ? '' : ' (partial, will read again)'} in ${Math.round((now() - began) / 1000)} s\n`,
       )
     } catch (error) {
+      if (hurried) complete = false
       log(`[openai-live] calendar failed: ${error?.message || error?.name || 'no reply'}\n`)
     } finally {
       triedAt = now()
       inflight = undefined
+      hurried = false
     }
   }
   return {
@@ -213,7 +230,16 @@ export function createCalendar({ request, config, now, sleep = async () => {}, l
       inflight ??= sync()
       return inflight
     },
-    settled: () => inflight ?? Promise.resolve(),
+    // A conversation is about to start and needs the network: a read under way ends now, or, with no
+    // events known yet, right after the user's own calendar. Nothing known and nothing tried for
+    // retryMs starts such a short read. What was missed shows in age().
+    hurry(retryMs) {
+      if (!inflight && (known() || now() - triedAt <= retryMs)) return Promise.resolve()
+      const ended = this.refresh()
+      hurried = true
+      if (enough) abort?.()
+      return ended
+    },
     // 'queued', 'bad' (unusable time or title) or 'full'.
     add(event) {
       const body = eventBody(event)
@@ -225,8 +251,6 @@ export function createCalendar({ request, config, now, sleep = async () => {}, l
     pending: () => pending.length,
     // How long ago the events were last read whole; Infinity before that, or after a read that missed something.
     age: () => (complete ? now() - fetchedAt : Infinity),
-    // How long ago a read last ended, whole or not; Infinity before the first one.
-    tried: () => now() - triedAt,
     // Counts only: the events themselves never go to the log.
     note() {
       const fresh = now() - fetchedAt < STALE_MS

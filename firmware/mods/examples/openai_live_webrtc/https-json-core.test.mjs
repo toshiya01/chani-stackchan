@@ -156,3 +156,15 @@ test('a hang-up before any answer is a failure', async () => {
   s.settle()
   await assert.rejects(promise, /connection failed/)
 })
+
+test('a request can be cut off by its caller, and closes its client', async () => {
+  const { s, platform } = setup()
+  let abort
+  const promise = requestJson(platform, 'example.com', '/a', { onAbort: (fn) => (abort = fn) })
+  s.request.onHeaders(200)
+  abort()
+  abort()
+  s.settle()
+  await assert.rejects(promise, /interrupted/)
+  assert.equal(s.closed, 1)
+})

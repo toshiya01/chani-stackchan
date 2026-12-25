@@ -599,12 +599,10 @@ export function onContextCreated(robot, options) {
     Conversation,
     audio: robot.audio,
     networkReady: robot.connectivity.network?.ready,
-    // A missing or old calendar read is redone before live audio (a session right after boot knew no events).
+    // A calendar read under way is cut short; only a session that knows no events waits for a short one.
     beforeConnect: async () => {
       await weather?.settled()
-      await calendar?.settled()
-      if (calendar && calendar.age() > CALENDAR_FRESH_MS && calendar.tried() > CALENDAR_RETRY_MS)
-        await calendar.refresh()
+      await calendar?.hurry(CALENDAR_RETRY_MS)
     },
     acquireLowLatency: () => power.acquireLowLatency(),
     amp: globalThis.amp,
@@ -624,8 +622,9 @@ export function onContextCreated(robot, options) {
       if (state === 'connecting' || state === 'error') trace(`[openai-live] wifi ${wifiSignal()} dBm\n`)
       const active = ['connecting', 'connected', 'closing'].includes(state)
       if (!active) flushPrefs()
-      // Events asked for during the conversation go to the calendar now.
-      if (!active && !reconnect.busy() && calendar?.pending()) Timer.set(() => void refreshOnline?.(), CALENDAR_SAVE_MS)
+      // Events asked for during the conversation go to the calendar now; a read it cut short is done again.
+      if (!active && !reconnect.busy() && (calendar?.pending() || calendar?.age() > CALENDAR_FRESH_MS))
+        Timer.set(() => void refreshOnline?.(), CALENDAR_SAVE_MS)
       // Opt-in audio stats every 2 s (config openaiLive.diagnostics: true); read with diag_log.py
       if (settings.diagnostics && state === 'connected' && globalThis.__diagTimer === undefined) {
         globalThis.__diagTimer = Timer.repeat(() => {

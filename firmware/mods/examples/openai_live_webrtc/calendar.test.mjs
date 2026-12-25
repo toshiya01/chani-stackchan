@@ -250,17 +250,6 @@ test('with nothing read before, a partial read is still told, and tried again', 
   assert.equal(f.calendar.age(), Infinity)
 })
 
-test('a conversation start can tell how long ago the calendar was last tried, whole or not', async () => {
-  const f = flaky()
-  assert.equal(f.calendar.tried(), Infinity)
-  f.broken.shared = 99
-  await f.calendar.refresh()
-  assert.equal(f.calendar.age(), Infinity)
-  assert.equal(f.calendar.tried(), 0)
-  f.advance(60 * 1000)
-  assert.equal(f.calendar.tried(), 60 * 1000)
-})
-
 test('a sign-in that may not list calendars reads the primary one and does not keep asking', async () => {
   const logs = []
   const calendar = createCalendar({
@@ -276,4 +265,128 @@ test('a sign-in that may not list calendars reads the primary one and does not k
   await calendar.refresh()
   assert.equal(calendar.age(), 0)
   assert.match(logs.join(''), /calendar list failed \(HTTP 403\)/)
+})
+
+// Requests that wait until the test answers them, so a conversation can start in the middle of a read.
+function held() {
+  const calls = []
+  let clock = NOW.getTime()
+  const open = []
+  const answer = (host, path) => {
+    if (host === TOKEN_HOST) return { access_token: 'tok' }
+    if (path.includes('calendarList'))
+      return {
+        items: [
+          { id: 'me', primary: true },
+          { id: 'shared', selected: true },
+        ],
+      }
+    const summary = path.includes('/shared/') ? '공유 일정' : '내 일정'
+    return { items: [{ summary, start: { dateTime: new Date(2026, 11, 11, 15, 0).toISOString() } }] }
+  }
+  const calendar = createCalendar({
+    config,
+    now: () => clock,
+    request: (host, path, options = {}) =>
+      new Promise((resolve, reject) => {
+        calls.push(`${options.method ?? 'GET'} ${path.split('?')[0]}`)
+        options.onAbort?.(() => reject(new Error('interrupted')))
+        open.push(() => resolve(answer(host, path)))
+      }),
+  })
+  const tick = () => new Promise((resolve) => setImmediate(resolve))
+  return {
+    calendar,
+    calls,
+    async next(count = 1) {
+      for (let i = 0; i < count; i++) {
+        open.shift()()
+        await tick()
+      }
+    },
+    advance: (ms) => (clock += ms),
+  }
+}
+
+test('a conversation cuts a read short at once when events are already known, and asks for a new read', async () => {
+  const f = held()
+  const first = f.calendar.refresh()
+  await f.next(4)
+  await first
+  assert.equal(f.calendar.age(), 0)
+  f.advance(30 * 60 * 1000)
+  void f.calendar.refresh()
+  await f.next(2) // the token and the list; the events request is still open
+  await f.calendar.hurry(0)
+  assert.equal(f.calls.length, 7)
+  assert.match(f.calendar.note(), /내 일정.*공유 일정/)
+  assert.equal(f.calendar.age(), Infinity)
+})
+
+test('with nothing known yet, a conversation waits for the own calendar only', async () => {
+  const f = held()
+  void f.calendar.refresh()
+  let ready = false
+  const waiting = f.calendar.hurry(0).then(() => (ready = true))
+  await f.next(2)
+  assert.equal(ready, false)
+  await f.next()
+  await waiting
+  assert.equal(f.calls.length, 3)
+  assert.match(f.calendar.note(), /내 일정/)
+  assert.equal(f.calendar.age(), Infinity)
+})
+
+test('a conversation starts no read when events are known or one was just tried', async () => {
+  const f = held()
+  const first = f.calendar.refresh()
+  await f.next(4)
+  await first
+  f.advance(60 * 60 * 1000)
+  await f.calendar.hurry(0)
+  assert.equal(f.calls.length, 4)
+  const failing = fake({ fail: API_HOST })
+  await failing.calendar.refresh()
+  const before = failing.calls.length
+  await failing.calendar.hurry(5 * 60 * 1000)
+  assert.equal(failing.calls.length, before)
+  failing.advance(6 * 60 * 1000)
+  await failing.calendar.hurry(5 * 60 * 1000)
+  assert.ok(failing.calls.length > before)
+})
+
+test('an event being added is never cut off; the ones behind it wait for the end of the conversation', async () => {
+  const f = held()
+  const first = f.calendar.refresh()
+  await f.next(4)
+  await first
+  f.calendar.add({ title: '회의', start: '2026-12-12T14:00', minutes: 30 })
+  f.calendar.add({ title: '저녁', start: '2026-12-12T19:00', minutes: 30 })
+  void f.calendar.refresh()
+  await f.next() // the token; the first event is being sent
+  const waiting = f.calendar.hurry(0)
+  await f.next()
+  await waiting
+  assert.equal(f.calls.filter((call) => call.startsWith('POST /calendar')).length, 1)
+  assert.equal(f.calendar.pending(), 1)
+  assert.match(f.calendar.note(), /회의/)
+})
+
+test('a pause before another try ends when a conversation starts', async () => {
+  let failing = false
+  const calendar = createCalendar({
+    config,
+    now: () => NOW.getTime(),
+    sleep: () => new Promise(() => {}), // never ends by itself
+    request: async (host) => {
+      if (failing) throw new Error('timeout')
+      return host === TOKEN_HOST ? { access_token: 'tok' } : { items: [] }
+    },
+  })
+  await calendar.refresh()
+  failing = true
+  void calendar.refresh()
+  await new Promise((resolve) => setImmediate(resolve))
+  await calendar.hurry(0)
+  assert.equal(calendar.age(), Infinity)
 })

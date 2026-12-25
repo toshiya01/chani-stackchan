@@ -250,6 +250,17 @@ test('with nothing read before, a partial read is still told, and tried again', 
   assert.equal(f.calendar.age(), Infinity)
 })
 
+test('a conversation start can tell how long ago the calendar was last tried, whole or not', async () => {
+  const f = flaky()
+  assert.equal(f.calendar.tried(), Infinity)
+  f.broken.shared = 99
+  await f.calendar.refresh()
+  assert.equal(f.calendar.age(), Infinity)
+  assert.equal(f.calendar.tried(), 0)
+  f.advance(60 * 1000)
+  assert.equal(f.calendar.tried(), 60 * 1000)
+})
+
 test('a sign-in that may not list calendars reads the primary one and does not keep asking', async () => {
   const logs = []
   const calendar = createCalendar({

@@ -107,6 +107,7 @@ const startMs = (item) => new Date(item?.start?.dateTime ?? `${item?.start?.date
 export function createCalendar({ request, config, now, sleep = async () => {}, log = () => {} }) {
   let note = ''
   let fetchedAt = -Infinity
+  let triedAt = -Infinity
   let pending = []
   let items = []
   let inflight
@@ -121,12 +122,14 @@ export function createCalendar({ request, config, now, sleep = async () => {}, l
         return await send()
       } catch (error) {
         if (String(error?.message).startsWith('HTTP ')) throw error
+        log(`[openai-live] calendar retry (${error?.message || error?.name || 'no reply'})\n`)
         await sleep(pause)
       }
     }
     return send()
   }
   const sync = async () => {
+    const began = now()
     try {
       const token = (
         await again(() =>
@@ -195,10 +198,13 @@ export function createCalendar({ request, config, now, sleep = async () => {}, l
         complete = whole
       }
       note = calendarNote(items, today)
-      log(`[openai-live] calendar ok${complete ? '' : ' (partial, will read again)'}\n`)
+      log(
+        `[openai-live] calendar ok${complete ? '' : ' (partial, will read again)'} in ${Math.round((now() - began) / 1000)} s\n`,
+      )
     } catch (error) {
       log(`[openai-live] calendar failed: ${error?.message || error?.name || 'no reply'}\n`)
     } finally {
+      triedAt = now()
       inflight = undefined
     }
   }
@@ -219,6 +225,8 @@ export function createCalendar({ request, config, now, sleep = async () => {}, l
     pending: () => pending.length,
     // How long ago the events were last read whole; Infinity before that, or after a read that missed something.
     age: () => (complete ? now() - fetchedAt : Infinity),
+    // How long ago a read last ended, whole or not; Infinity before the first one.
+    tried: () => now() - triedAt,
     // Counts only: the events themselves never go to the log.
     note() {
       const fresh = now() - fetchedAt < STALE_MS

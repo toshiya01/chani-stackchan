@@ -70,6 +70,8 @@ const WEATHER_FIRST_MS = 15000
 const SPEAK_UP_LISTEN_MS = 45000
 const RECONNECT_MS = 3000
 const CALENDAR_SAVE_MS = 2000
+// A read that missed something is not tried again at every head tap: each try held the conversation back ~20 s.
+const CALENDAR_RETRY_MS = 5 * 60 * 1000
 const CALENDAR_FRESH_MS = 40 * 60 * 1000 // the idle refresh runs every 30 min; a read is a dozen requests (~20 s)
 const WEATHER_EVERY_MS = 30 * 60 * 1000
 const BATTERY_EVERY_MS = 60 * 1000
@@ -630,7 +632,8 @@ export function onContextCreated(robot, options) {
     beforeConnect: async () => {
       await weather?.settled()
       await calendar?.settled()
-      if (calendar && calendar.age() > CALENDAR_FRESH_MS) await calendar.refresh()
+      if (calendar && calendar.age() > CALENDAR_FRESH_MS && calendar.tried() > CALENDAR_RETRY_MS)
+        await calendar.refresh()
     },
     acquireLowLatency: () => power.acquireLowLatency(),
     amp: globalThis.amp,

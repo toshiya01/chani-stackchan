@@ -28,7 +28,7 @@ enum { kOffer = 1, kMessage, kError, kDisconnected, kAnswer, kSend };
 typedef struct { int type, size, code; char *data; } LiveMessage;
 typedef struct {
 	QueueHandle_t events, commands;
-	atomic_bool stopping, done, muted;
+	atomic_bool stopping, done, muted, peerGone;
 	atomic_int failure;
 	atomic_uint queuedBytes, volume, lastPollTick;
 	bool started, errorRead, captureOnly;
@@ -112,8 +112,10 @@ static int onEvent(esp_webrtc_event_t *event, void *ctx)
 	}
 	else if (event->type == ESP_WEBRTC_EVENT_CONNECT_FAILED) fail(t, ESP_FAIL);
 	else if (event->type == ESP_WEBRTC_EVENT_DISCONNECTED || event->type == ESP_WEBRTC_EVENT_DATA_CHANNEL_CLOSED ||
-		event->type == ESP_WEBRTC_EVENT_DATA_CHANNEL_DISCONNECTED)
+		event->type == ESP_WEBRTC_EVENT_DATA_CHANNEL_DISCONNECTED) {
+		atomic_store(&t->peerGone, true);
 		enqueue(t, kDisconnected, NULL, 0);
+	}
 	return 0;
 }
 static void scheduler(const char *name, media_lib_thread_cfg_t *cfg)
@@ -227,7 +229,10 @@ static void worker(void *ctx)
 done:
 	if (err) fail(t, err);
 	atomic_store(&t->stopping, true);
-	liveAudioStop(audio);
+	/* Seen on the device: after the peer dropped, the flush waited on no render task and the
+	 * FreeRTOS assert rebooted the robot. Nothing is left to play then, so nothing is flushed. */
+	if (atomic_load(&t->peerGone)) liveAudioAbandon(audio);
+	else liveAudioStop(audio);
 	if (probeSink) esp_capture_stop(provider.capture);
 	if (t->rtc) { esp_webrtc_close(t->rtc); t->rtc = NULL; }
 	liveAudioClose(audio);

@@ -31,6 +31,8 @@ void liveAudioFlushPlayback(LiveAudio *audio);
  * playback, not a stall, so it does not grow the prefill. Cleared by the next write. */
 void liveAudioTurnComplete(LiveAudio *audio);
 void liveAudioStop(LiveAudio *audio);
+/* Stops without flushing the renderer, for a peer that is already gone. */
+void liveAudioAbandon(LiveAudio *audio);
 void liveAudioClose(LiveAudio *audio);
 void liveAudioMute(LiveAudio *audio, bool mute);
 void liveAudioVolume(LiveAudio *audio, unsigned volume);

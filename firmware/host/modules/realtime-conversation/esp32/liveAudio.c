@@ -417,6 +417,12 @@ void liveAudioStop(LiveAudio *a)
   // A renderer without a decoded frame has no render task to flush.
   if (first && a->player && atomic_load(&a->rendered)) av_render_flush(a->player);
 }
+void liveAudioAbandon(LiveAudio *a)
+{
+	if (!a) return;
+	atomic_store(&a->stopping, true);
+	atomic_store(&a->reading, false);
+}
 void liveAudioClose(LiveAudio *a)
 {
 	if (!a) return;

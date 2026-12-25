@@ -26,8 +26,12 @@ export type NetworkServiceOptions = {
   connectionTimeoutMs?: number
   reconnectDelayMs?: number
   onStateChanged?: NetworkStateChanged
-  /** Other known networks; scanAndConnect joins the strongest one when `ssid` is out of range. */
+  /** Other known networks; scanAndConnect joins whichever known network is strongest, `ssid` included. */
   networks?: SavedWiFi[]
+  /** Networks that just failed; scanAndConnect picks them only when nothing else is in range. */
+  avoid?: string[]
+  /** Called with the network scanAndConnect is about to join. */
+  onTrying?: (ssid: string) => void
   /** Called with the credentials that actually got online. */
   onJoined?: (ssid: string, password: string) => void
 }
@@ -37,6 +41,8 @@ export class NetworkService {
   #password?: string
   #requested: { ssid?: string; password?: string }
   #networks: SavedWiFi[]
+  #avoid: string[]
+  #handleTrying: (ssid: string) => void
   #handleJoined: (ssid: string, password: string) => void
   #connectionTimeoutMs: number
   #reconnectDelayMs: number
@@ -57,6 +63,8 @@ export class NetworkService {
     this.#password = options.password
     this.#requested = { ssid: options.ssid, password: options.password }
     this.#networks = options.networks ?? []
+    this.#avoid = options.avoid ?? []
+    this.#handleTrying = options.onTrying ?? (() => {})
     this.#handleJoined = options.onJoined ?? (() => {})
     this.#connectionTimeoutMs = options.connectionTimeoutMs ?? DEFAULT_CONNECTION_TIMEOUT_MS
     this.#reconnectDelayMs = options.reconnectDelayMs ?? DEFAULT_RECONNECT_DELAY_MS
@@ -147,26 +155,27 @@ export class NetworkService {
       return
     }
     this.#transition({ type: 'scan-started' })
-    let found = false
+    const main = this.#requested.ssid
+    const known: SavedWiFi[] = [
+      ...(main && this.#requested.password ? [{ ssid: main, password: this.#requested.password }] : []),
+      ...this.#networks,
+    ]
     const seen: Array<{ ssid: string; rssi: number }> = []
     this.#wifi.scan({
       onFound: (item: { ssid?: string; SSID?: string; rssi?: number; RSSI?: number }) => {
         const ssid = item.ssid ?? item.SSID
-        if (found || ssid === undefined) return
-        if (ssid !== this.#ssid) {
-          seen.push({ ssid, rssi: item.rssi ?? item.RSSI ?? -100 })
-          return
-        }
-        found = true
-        this.connect(onConnected, onError)
+        if (ssid !== undefined) seen.push({ ssid, rssi: item.rssi ?? item.RSSI ?? -100 })
       },
       onComplete: () => {
-        if (found) return
-        const other = pickWiFi(this.#networks, seen)
-        if (other) {
-          trace(`Using saved Wi-Fi "${other.ssid}"\n`)
-          this.#ssid = other.ssid
-          this.#password = other.password
+        // The strongest known network wins: the main one used to be joined whenever it was in
+        // range, however weak, while a strong saved one next to the robot went unused.
+        const best = pickWiFi(known, seen, this.#avoid)
+        if (best) {
+          const rssi = Math.max(...seen.filter((item) => item.ssid === best.ssid).map((item) => item.rssi))
+          trace(`Using Wi-Fi "${best.ssid}" ${rssi} dBm\n`)
+          this.#ssid = best.ssid
+          this.#password = best.password
+          this.#handleTrying(best.ssid)
           this.connect(onConnected, onError)
           return
         }

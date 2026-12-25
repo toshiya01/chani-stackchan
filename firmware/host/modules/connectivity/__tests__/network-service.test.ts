@@ -157,6 +157,46 @@ test('NetworkService scanAndConnect falls back to the strongest saved network wh
   service.close()
 })
 
+test('NetworkService scanAndConnect joins the strongest known network even when the main one is in range', async () => {
+  const { NetworkService } = await setup()
+  FakeWiFi.scanResults = [
+    { ssid: 'home', rssi: -82 },
+    { ssid: 'hotspot', rssi: -40 },
+  ]
+  const trying: string[] = []
+  const service = new NetworkService({
+    ssid: 'home',
+    password: 'secret',
+    networks: [{ ssid: 'hotspot', password: 'phone' }],
+    onTrying: (ssid) => trying.push(ssid),
+  })
+
+  service.scanAndConnect()
+
+  assert.deepEqual(getFakeWiFiInstances()[0]?.connectOptions, { SSID: 'hotspot', password: 'phone', secure: true })
+  assert.deepEqual(trying, ['hotspot'])
+  service.close()
+})
+
+test('NetworkService scanAndConnect tries a network that just failed after the others', async () => {
+  const { NetworkService } = await setup()
+  FakeWiFi.scanResults = [
+    { ssid: 'home', rssi: -82 },
+    { ssid: 'hotspot', rssi: -40 },
+  ]
+  const service = new NetworkService({
+    ssid: 'home',
+    password: 'secret',
+    networks: [{ ssid: 'hotspot', password: 'phone' }],
+    avoid: ['hotspot'],
+  })
+
+  service.scanAndConnect()
+
+  assert.deepEqual(getFakeWiFiInstances()[0]?.connectOptions, { SSID: 'home', password: 'secret', secure: true })
+  service.close()
+})
+
 for (const end of ['close', 'timeout', 'disconnect', 'error'] as const) {
   test(`NetworkService cancels NTP on ${end} and ignores its late reply`, async () => {
     const { NetworkService, time, timer } = await setup({ sntp: 'pool.ntp.org' })

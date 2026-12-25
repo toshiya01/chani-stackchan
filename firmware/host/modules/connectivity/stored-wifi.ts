@@ -19,8 +19,13 @@ function readSavedWiFi(): SavedWiFi[] {
   return parseSavedWiFi(Preference.get(DOMAIN.wifi, 'saved'))
 }
 
+// Networks tried since the last one that got online: the next attempt goes to another one in range,
+// so a weak or changed network cannot hold every boot attempt.
+let tried: string[] = []
+
 /** Adds a network that got online to the saved list (newest first, ten at most). */
 function rememberStoredWiFi(ssid: string, password: string): void {
+  tried = []
   const saved = readSavedWiFi()
   const next = JSON.stringify(rememberWiFi(saved, { ssid, password }))
   if (next !== JSON.stringify(saved)) Preference.set(DOMAIN.wifi, 'saved', next)
@@ -45,6 +50,10 @@ export function connectStoredWiFi(options: StoredWiFiConnectionOptions = {}): bo
     ssid,
     password,
     networks: networks.filter((entry) => entry.ssid !== ssid),
+    avoid: tried,
+    onTrying: (name) => {
+      tried = [...tried.filter((other) => other !== name), name]
+    },
     onJoined: rememberStoredWiFi,
   })
   return true

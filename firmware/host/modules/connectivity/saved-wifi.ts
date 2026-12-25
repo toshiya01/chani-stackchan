@@ -32,10 +32,16 @@ export function rememberWiFi(list: SavedWiFi[], entry: SavedWiFi): SavedWiFi[] {
   return [entry, ...list.filter((other) => other.ssid !== entry.ssid)].slice(0, MAX_SAVED_WIFI)
 }
 
-/** The saved network with the strongest signal among those seen in a scan. */
-export function pickWiFi(known: SavedWiFi[], seen: Array<{ ssid: string; rssi: number }>): SavedWiFi | undefined {
-  const strongest = seen
-    .filter((item) => known.some((entry) => entry.ssid === item.ssid))
-    .sort((a, b) => b.rssi - a.rssi)[0]
-  return strongest && known.find((entry) => entry.ssid === strongest.ssid)
+/**
+ * The known network with the strongest signal among those seen in a scan. Networks in `avoid`
+ * (they just failed) are picked only when nothing else is in range.
+ */
+export function pickWiFi(
+  known: SavedWiFi[],
+  seen: Array<{ ssid: string; rssi: number }>,
+  avoid: string[] = [],
+): SavedWiFi | undefined {
+  const ranked = seen.filter((item) => known.some((entry) => entry.ssid === item.ssid)).sort((a, b) => b.rssi - a.rssi)
+  const best = ranked.find((item) => !avoid.includes(item.ssid)) ?? ranked[0]
+  return best && known.find((entry) => entry.ssid === best.ssid)
 }

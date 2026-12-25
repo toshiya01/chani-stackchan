@@ -43,3 +43,17 @@ test('pickWiFi chooses the strongest saved network in range', () => {
   )
   assert.equal(pickWiFi(known, [{ ssid: 'stranger', rssi: -30 }]), undefined)
 })
+
+test('pickWiFi leaves a network that just failed for last', () => {
+  const known = [
+    { ssid: 'home', password: 'a' },
+    { ssid: 'hotspot', password: 'b' },
+  ]
+  const seen = [
+    { ssid: 'home', rssi: -80 },
+    { ssid: 'hotspot', rssi: -50 },
+  ]
+  assert.deepEqual(pickWiFi(known, seen, ['hotspot']), { ssid: 'home', password: 'a' })
+  // With every network in range already failed, the strongest gets another try.
+  assert.deepEqual(pickWiFi(known, seen, ['hotspot', 'home']), { ssid: 'hotspot', password: 'b' })
+})

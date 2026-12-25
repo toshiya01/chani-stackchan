@@ -1,6 +1,7 @@
 // Host-side setup: the camera, the front proximity sensor, face types and the display language. The logic they
 // drive (vision.js, proximity.js) stays free of device modules so it can be tested.
 import Modules from 'modules'
+import { batteryNote, createBatteryWatch, readAxp2101Power } from 'openai-live-battery'
 import { createBacklight, createIdleSleep, createLiftTap, createNightWatch } from 'openai-live-body-senses'
 import { createFriendGreeter, FRIEND_SERVICE, HELLO, helloPayload } from 'openai-live-friends'
 import { createPetting } from 'openai-live-head-tap'
@@ -17,8 +18,18 @@ const CAMERA_WARMUP_FRAMES = 8
 const CAMERA_WARMUP_MS = 150
 const CAMERA_EXPOSURE = 2
 const PROXIMITY_POLL_MS = 300
+const BATTERY_EVERY_MS = 60 * 1000
 
 const wait = (ms) => new Promise((resolve) => Timer.set(resolve, ms))
+
+// Wi-Fi signal in dBm (about -50 strong, below -75 weak); '-' when the host cannot tell.
+export function wifiSignal() {
+  try {
+    return Modules.has('net') ? (Modules.importNow('net').get('RSSI') ?? '-') : '-'
+  } catch {
+    return '-'
+  }
+}
 
 // look(question) resolves what the camera sees, or undefined when there is no camera or JPEG encoder.
 export function createCameraLook({ robot, settings, request }) {
@@ -412,4 +423,43 @@ export function startPetting({ robot, settings, expressions, flashLed, say, idle
       },
     }),
   )
+}
+
+// Low battery: sleepy face and red LED; Stack-chan asks for a charge (or beeps low when idle).
+// note() is the battery sentence for the instructions, read when a conversation starts.
+// Returns undefined when the host cannot read a battery.
+export function startBattery({ robot, expressions, flashLed, say, idle }) {
+  const readLevel = Modules.has('battery-status') ? Modules.importNow('battery-status') : undefined
+  if (typeof readLevel !== 'function') return undefined
+  const read = () => {
+    try {
+      return readLevel()
+    } catch {
+      return undefined
+    }
+  }
+  // Only the CoreS3 power chip is read for the charger; elsewhere the note keeps to the level.
+  const chip = Modules.has('axp2101-power-capture') ? Modules.importNow('axp2101-power-capture') : undefined
+  const power = () => {
+    const axp = chip?.getAxp2101Power?.()
+    return axp ? readAxp2101Power((register) => axp.readUint8(register)) : undefined
+  }
+  const watch = createBatteryWatch({
+    read,
+    alert: (level) => {
+      expressions?.show('sleepy')
+      flashLed(80, 0, 0, 8000)
+      const said = say(`배터리가 ${level}%밖에 안 남았어. 졸린 목소리로 충전해 달라고 사용자에게 짧게 부탁해.`)
+      trace(`[openai-live] battery low ${level}%${said ? ' said' : ''}\n`)
+      if (idle())
+        chime(robot, [
+          [330, 400],
+          [262, 600],
+        ])
+    },
+  })
+  watch.check()
+  trace(`[openai-live] battery ${watch.level() ?? '-'}% ${power() ?? '-'}\n`)
+  Timer.repeat(() => watch.check(), BATTERY_EVERY_MS)
+  return { note: () => batteryNote(read() ?? watch.level(), power()) }
 }

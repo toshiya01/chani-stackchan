@@ -3,13 +3,13 @@ import { MusicNotes } from 'effects/music-notes'
 import { Emotion } from 'face-state'
 import Modules from 'modules'
 import Net from 'net'
-import { batteryNote, createBatteryWatch } from 'openai-live-battery'
 import { createCalendar } from 'openai-live-calendar'
 import {
   applyConfiguredLanguage,
   createCameraLook,
   createFace,
   createHearers,
+  startBattery,
   startFriends,
   startImuReactions,
   startNightMode,
@@ -17,6 +17,7 @@ import {
   startProximity,
   startPuppet,
   startScreenSaver,
+  wifiSignal,
   withSdSettings,
 } from 'openai-live-device-senses'
 import { addSessionButtons, MUTE, SESSION } from 'openai-live-drawer-buttons'
@@ -74,7 +75,6 @@ const CALENDAR_SAVE_MS = 2000
 const CALENDAR_RETRY_MS = 5 * 60 * 1000
 const CALENDAR_FRESH_MS = 40 * 60 * 1000 // the idle refresh runs every 30 min; a read is a dozen requests (~20 s)
 const WEATHER_EVERY_MS = 30 * 60 * 1000
-const BATTERY_EVERY_MS = 60 * 1000
 const RFID_POLL_MS = 1000
 const CARD_LOOK_DELAYS_MS = [300, 700, 1000] // after a head press in a session
 const CARD_TAP_MS = 3000 // a head tap this soon after a card is the card being placed
@@ -527,37 +527,8 @@ export function onContextCreated(robot, options) {
       void refreshOnline()
       Timer.repeat(() => void refreshOnline(), WEATHER_EVERY_MS)
     }, WEATHER_FIRST_MS)
-  // Low battery: sleepy face and red LED; Stack-chan asks for a charge (or beeps low when idle).
-  const readBattery = Modules.has('battery-status') ? Modules.importNow('battery-status') : undefined
-  const battery =
-    typeof readBattery === 'function' &&
-    createBatteryWatch({
-      read: () => {
-        try {
-          return readBattery()
-        } catch {
-          return undefined
-        }
-      },
-      alert: (level) => {
-        expressions?.show('sleepy')
-        flashLed(80, 0, 0, 8000)
-        const said = session?.say(
-          `배터리가 ${level}%밖에 안 남았어. 졸린 목소리로 충전해 달라고 사용자에게 짧게 부탁해.`,
-        )
-        trace(`[openai-live] battery low ${level}%${said ? ' said' : ''}\n`)
-        if (!session?.active && robot.audio?.tone)
-          void robot.audio
-            .tone(330, 400)
-            .then(() => robot.audio.tone(262, 600))
-            .catch(() => {})
-      },
-    })
-  if (battery) {
-    battery.check()
-    trace(`[openai-live] battery ${battery.level() ?? '-'}%\n`)
-    Timer.repeat(() => battery.check(), BATTERY_EVERY_MS)
-  }
+  // Low battery and the charger, wired in device-senses.js.
+  const battery = startBattery(senses)
   // RFID cards put on a costume; the same card takes it off (rfid:false turns it off). A sample is synchronous
   // I2C that stutters live audio, so it polls only while idle and, in a session, when the head is touched.
   const RFID = globalThis.device?.sensor?.RFID
@@ -642,13 +613,15 @@ export function onContextCreated(robot, options) {
       Object.create(settings, { voice: { get: () => sound().voice }, volume: { get: () => sound().volume } }),
       undefined,
       () =>
-        `${weather?.note() ?? ''}${battery ? batteryNote(battery.level()) : ''}${roleNote(faceName)}${voiceNote(sound())}${memoryNote(memory.list())}${diaryNote(diary.list())}${todoNote(todos.list())}${calendar?.note() ?? ''}`,
+        `${weather?.note() ?? ''}${battery?.note() ?? ''}${roleNote(faceName)}${voiceNote(sound())}${memoryNote(memory.list())}${diaryNote(diary.list())}${todoNote(todos.list())}${calendar?.note() ?? ''}`,
     ),
     tools,
     onTranscript,
     log: trace,
     onState(state) {
       wake()
+      // A weak signal is behind most slow connects and dropped sessions; the log says how weak.
+      if (state === 'connecting' || state === 'error') trace(`[openai-live] wifi ${wifiSignal()} dBm\n`)
       const active = ['connecting', 'connected', 'closing'].includes(state)
       if (!active) flushPrefs()
       // Events asked for during the conversation go to the calendar now.

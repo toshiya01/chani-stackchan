@@ -72,6 +72,49 @@ test('as high as it goes, holding it there, and coming back', () => {
   assert.equal(gestureFor('원래 자세로 돌아와'), 'rest')
 })
 
+test('words between 고개 and the verb do not hide the request', () => {
+  for (const said of [
+    '고개 계속 들고 있어',
+    '고개를 들고 있어',
+    '고개를 계속 들어',
+    '고개 좀 그대로 들고 있어',
+    '고개 계속 위로 들고 있어',
+  ])
+    assert.equal(gestureFor(said), 'look_up', said)
+  assert.equal(holdFor('고개 계속 들고 있어'), true)
+  assert.equal(gestureFor('고개가 아파서 병원에 들어갔어'), undefined)
+})
+
+test('as high as it goes, said with 높게 or 높이', () => {
+  for (const said of [
+    '고개 최대한 높게 들고 있어',
+    '고개 계속 최대한 높게 들고 있어',
+    '고개 높이 들고 있어',
+    '고개 최대한 들고 있어',
+    '최대한 높게 들고 있어',
+  ])
+    assert.equal(gestureFor(said), 'look_up_max', said)
+  assert.equal(gestureFor('제일 좋은 거 들고 왔어'), undefined)
+  assert.equal(gestureFor('목소리 높게 해 줘'), undefined)
+})
+
+test('a shake is heard however the transcript spaces it', () => {
+  for (const said of ['도리도리', '도리 도리', '고개 좀 저어 봐']) assert.equal(gestureFor(said), 'shake', said)
+})
+
+test('a request after a silence counts even when the robot did not answer the last one', () => {
+  const calls = []
+  let t = 0
+  const hear = createVoiceGesture({ play: (name) => calls.push(name), now: () => t })
+  hear({ role: 'user', delta: '이제 고개 내려' })
+  t += 1000
+  hear({ role: 'user', delta: ' 도리도리' })
+  assert.deepEqual(calls, ['rest']) // still the same breath
+  t += 3001
+  hear({ role: 'user', delta: '도리도리' })
+  assert.deepEqual(calls, ['rest', 'shake'])
+})
+
 test('"계속" heard after the gesture began keeps it there', () => {
   const calls = []
   const hear = createVoiceGesture({

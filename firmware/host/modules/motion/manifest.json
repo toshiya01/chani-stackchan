@@ -18,6 +18,7 @@
     "m5stackchan-servo",
     "m5stackchan-servo-driver",
     "none-driver",
+    "servo-recovery",
     "protocols/rs30x",
     "protocols/scservo",
     "sg90-driver",

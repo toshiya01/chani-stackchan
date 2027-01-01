@@ -14,7 +14,9 @@ import {
 } from 'motion-controller'
 import SCServo from 'protocols/scservo'
 import { type PY32IOExpander, tryGetSharedPY32IOExpander } from 'py32-io-expander'
+import { createServoRecovery } from 'servo-recovery'
 import type { Maybe, Rotation } from 'stackchan-util'
+import Timer from 'timer'
 
 type M5StackChanServoDriverProps = Partial<{
   panId: number
@@ -44,6 +46,13 @@ export class M5StackChanServoDriver {
   #servoPower?: {
     setEnabled: (enabled: boolean) => void
   }
+  #recovery = createServoRecovery({
+    setPower: (enabled) => this.#servoPower?.setEnabled(enabled),
+    reopenPort: () => SCServo.reopenPort(),
+    writeTorque: (torque, done) => this.#writeTorque(torque, done),
+    setTimer: (handler, ms) => Timer.set(handler, ms),
+    log: (message) => trace(`[m5stackchan-servo] ${message}\n`),
+  })
 
   constructor(param: M5StackChanServoDriverProps = {}) {
     this.#config = createM5StackChanServoConfig({
@@ -70,17 +79,21 @@ export class M5StackChanServoDriver {
   }
 
   onAttached() {
-    this.#servoPower?.setEnabled(true)
+    this.#recovery.attach()
   }
 
   onDetached() {
-    this.#servoPower?.setEnabled(false)
+    this.#recovery.detach()
   }
 
   setTorque(torque: boolean, callback?: MotionCompletion): void {
+    this.#recovery.setTorque(torque, callback)
+  }
+
+  #writeTorque(torque: boolean, callback: MotionCompletion): void {
     this.#pan.setTorque(torque, (panError) => {
       if (panError != null) {
-        callback?.(panError)
+        callback(panError)
         return
       }
       this.#tilt.setTorque(torque, callback)
@@ -88,13 +101,19 @@ export class M5StackChanServoDriver {
   }
 
   applyRotation(ori: Rotation, time: MotionDurationSeconds = 0.5, callback?: MotionCompletion): void {
+    // Callers may reuse the rotation object; keep this command's values for a retry.
+    const rotation = { ...ori }
+    this.#recovery.run((done) => this.#writeRotation(rotation, time, done), callback)
+  }
+
+  #writeRotation(ori: Rotation, time: MotionDurationSeconds, callback: MotionCompletion): void {
     const angles = rotationToM5StackChanServoAngles(ori)
     const panRawPosition = angleToRawPosition(angles.yaw, this.#config.yaw)
     const tiltRawPosition = angleToRawPosition(angles.pitch, this.#config.pitch)
     if (time === 0) {
       this.#pan.setRawPosition(panRawPosition, (panError) => {
         if (panError != null) {
-          callback?.(panError)
+          callback(panError)
           return
         }
         this.#tilt.setRawPosition(tiltRawPosition, callback)
@@ -103,7 +122,7 @@ export class M5StackChanServoDriver {
       const goalTimeMilliseconds = motionDurationSecondsToMilliseconds(time)
       this.#pan.setRawPositionInTime(panRawPosition, goalTimeMilliseconds, (panError) => {
         if (panError != null) {
-          callback?.(panError)
+          callback(panError)
           return
         }
         this.#tilt.setRawPositionInTime(tiltRawPosition, goalTimeMilliseconds, callback)

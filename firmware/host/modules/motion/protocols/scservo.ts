@@ -75,6 +75,7 @@ class PacketHandler extends Serial {
   #idx: number
   #state: RxState
   #count: number
+  #option: Record<string, unknown>
   constructor(option) {
     const onReadable = function (this: PacketHandler, byte: number) {
       const rxBuf = this.#rxBuffer
@@ -136,11 +137,20 @@ class PacketHandler extends Serial {
       format: 'number',
       onReadable,
     })
+    this.#option = option
     this.#callbacks = new Map<number, (buffer: Uint8Array, length: number) => void>()
     this.#rxBuffer = new Uint8Array(64)
     this.#payloadBuffer = new PayloadBuffer(32)
     this.#idx = 0
     this.#state = RX_STATE.SEEK
+  }
+  // Line noise (e.g. the servos powering up) can jam the receive FIFO so that every later reply
+  // arrives shifted and all commands time out. Opening the port again resets it.
+  reopen(): PacketHandler {
+    this.close()
+    const next = new PacketHandler(this.#option)
+    next.#callbacks = this.#callbacks
+    return next
   }
   hasCallbackOf(id: number): boolean {
     return this.#callbacks.has(id)
@@ -264,6 +274,9 @@ class SCServo {
     }
     packetHandler.registerCallback(this.#id, this.#onCommandRead)
   }
+  static reopenPort(): void {
+    packetHandler = packetHandler.reopen()
+  }
   teardown(): void {
     packetHandler.removeCallback(this.#id)
   }
@@ -308,6 +321,7 @@ class SCServo {
         }
         const waiting = this.#waitSlot.wait(COMMAND_TIMEOUT_MS, onResult, () => {
           trace(`[scservo] timeout id=${this.#id} command=${command} address=${address}\n`)
+          SCServo.reopenPort()
           onError(new CommandTimeoutError('scservo', COMMAND_TIMEOUT_MS))
         })
         if (!waiting) {

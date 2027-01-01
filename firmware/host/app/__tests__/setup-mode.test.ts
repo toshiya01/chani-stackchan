@@ -344,3 +344,27 @@ for (const action of ['exit', 'boot'] as const) {
     assert.equal(await freshResult, 'boot')
   })
 }
+
+test('Settings joins an open network without the password screen and asks for a secured one', async () => {
+  const { startSetupMode, application, view, preference, network } = await setup()
+  preference.set('wifi', 'ssid', 'home')
+  preference.set('wifi', 'password', 'secret')
+  const result = startSetupMode(application)
+  const actions = view.lastContext?.actions
+  assert.ok(actions)
+
+  // Leaving the password screen must not pair the new name with the old password.
+  actions.selectWifiNetwork({ ssid: 'office', label: 'office', open: false })
+  assert.equal(network.getStartedConnections().length, 0)
+  assert.equal(preference.get('wifi', 'ssid'), 'home')
+
+  actions.selectWifiNetwork({ ssid: 'cafe', label: 'cafe', open: true })
+  assert.equal(preference.get('wifi', 'ssid'), 'cafe')
+  assert.equal(preference.get('wifi', 'password'), '')
+  assert.deepEqual(
+    network.getStartedConnections().map(({ ssid, password }) => ({ ssid, password })),
+    [{ ssid: 'cafe', password: '' }],
+  )
+  actions.exit()
+  await result
+})

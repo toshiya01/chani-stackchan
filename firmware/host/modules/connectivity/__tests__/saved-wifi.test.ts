@@ -57,3 +57,7 @@ test('pickWiFi leaves a network that just failed for last', () => {
   // With every network in range already failed, the strongest gets another try.
   assert.deepEqual(pickWiFi(known, seen, ['hotspot', 'home']), { ssid: 'hotspot', password: 'b' })
 })
+
+test('parseSavedWiFi keeps an open network (empty password)', () => {
+  assert.deepEqual(parseSavedWiFi('[{"ssid":"cafe","password":""}]'), [{ ssid: 'cafe', password: '' }])
+})

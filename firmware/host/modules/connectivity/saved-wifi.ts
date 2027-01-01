@@ -1,6 +1,7 @@
 // Wi-Fi networks Stack-chan has joined before (or was given in advance), so it
 // can come up in a new place without the setup screen.
 
+/** An empty password is an open network. */
 export type SavedWiFi = { ssid: string; password: string }
 
 export const MAX_SAVED_WIFI = 10
@@ -19,10 +20,7 @@ export function parseSavedWiFi(value: unknown): SavedWiFi[] {
   return list
     .filter(
       (entry): entry is SavedWiFi =>
-        typeof entry?.ssid === 'string' &&
-        entry.ssid.length > 0 &&
-        typeof entry.password === 'string' &&
-        entry.password.length > 0,
+        typeof entry?.ssid === 'string' && entry.ssid.length > 0 && typeof entry.password === 'string',
     )
     .map(({ ssid, password }) => ({ ssid, password }))
 }

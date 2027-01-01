@@ -6,10 +6,14 @@ export type SettingsNetworkEntry = {
   ssid: string
   signal?: number
   label: string
+  /** Joins without a password. */
+  open?: boolean
 }
 
 export function createSettingsNetworkEntries(results: readonly RawWiFiScanResult[]): SettingsNetworkEntry[] {
   const strongestBySSID: Record<string, SettingsNetworkEntry> = {}
+  // One secured (or unreported) access point is enough to ask for a password for that name.
+  const secured = new Set(results.filter((result) => result.security !== 'none').map(scanResultSSID))
 
   for (const result of results) {
     const ssid = scanResultSSID(result)
@@ -22,6 +26,7 @@ export function createSettingsNetworkEntries(results: readonly RawWiFiScanResult
         ssid,
         signal,
         label: formatNetworkLabel(ssid, signal),
+        ...(secured.has(ssid) ? {} : { open: true }),
       }
     }
   }

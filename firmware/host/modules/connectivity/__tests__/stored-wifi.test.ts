@@ -240,3 +240,10 @@ test('startHostBootServices exposes failed network readiness with a traceable re
   })
   assert.ok(traces.includes('[network] connection failed: authentication failed\n'))
 })
+
+test('connectStoredWiFi joins a stored open network', async () => {
+  const { connectStoredWiFi, networkManager } = await setup({ 'wifi.ssid': 'cafe', 'wifi.password': '' })
+
+  assert.equal(connectStoredWiFi(), true)
+  assert.deepEqual(credentials(networkManager.getStartedConnections()), [{ ssid: 'cafe', password: '' }])
+})

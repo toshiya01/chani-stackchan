@@ -223,3 +223,21 @@ for (const end of ['close', 'timeout', 'disconnect', 'error'] as const) {
     }
   })
 }
+
+test('NetworkService scans for, joins and reports an open network', async () => {
+  const { NetworkService } = await setup()
+  FakeWiFi.scanResults = [{ ssid: 'cafe', rssi: -50 }]
+  const joined: string[][] = []
+  const service = new NetworkService({
+    ssid: 'cafe',
+    password: '',
+    onJoined: (ssid, password) => joined.push([ssid, password]),
+  })
+
+  service.scanAndConnect()
+  getFakeWiFiInstances()[0]?.emitGotIP()
+
+  assert.deepEqual(getFakeWiFiInstances()[0]?.connectOptions, { SSID: 'cafe' })
+  assert.deepEqual(joined, [['cafe', '']])
+  service.close()
+})

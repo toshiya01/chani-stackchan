@@ -213,19 +213,23 @@ export function startSetupMode(application: SettingsApplication): Promise<SetupM
     function selectNetwork(network: SettingsNetworkEntry) {
       status['wifi.ssid'] = network.ssid
       viewState.selectedSSID = network.ssid
-      Preference.set(DOMAIN.wifi, 'ssid', network.ssid)
+      if (network.open) {
+        submitWifiPassword('')
+        return
+      }
       showView(SettingsViewId.PASSWORD)
     }
 
     function submitWifiPassword(password: string) {
       status['wifi.password'] = password
+      Preference.set(DOMAIN.wifi, 'ssid', status['wifi.ssid'])
       Preference.set(DOMAIN.wifi, 'password', password)
       showView(SettingsViewId.WIFI)
       testConnection()
     }
 
     function testConnection() {
-      if (status['wifi.ssid'].length === 0 || status['wifi.password'].length === 0) return
+      if (status['wifi.ssid'].length === 0) return
       stopStoredWiFiConnection()
       connectStoredWiFi({
         ssid: status['wifi.ssid'],

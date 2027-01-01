@@ -35,3 +35,19 @@ test('createSettingsNetworkEntries ignores empty SSIDs and sorts unknown signal 
     { ssid: 'Zoo', signal: undefined, label: 'Zoo' },
   ])
 })
+
+test('createSettingsNetworkEntries marks a network open only when every access point with its name is open', () => {
+  const entries = createSettingsNetworkEntries([
+    { SSID: 'Cafe', RSSI: -50, security: 'none' },
+    { SSID: 'Cafe', RSSI: -60, security: 'none' },
+    { SSID: 'Mixed', RSSI: -40, security: 'none' },
+    { SSID: 'Mixed', RSSI: -70, security: 'wpa2_psk' },
+    { SSID: 'Mixed', RSSI: -30, security: 'none' },
+    { SSID: 'Home', RSSI: -45, security: 'wpa2_psk' },
+    { SSID: 'Unknown', RSSI: -45 },
+  ])
+  assert.deepEqual(
+    entries.filter((entry) => entry.open).map((entry) => entry.ssid),
+    ['Cafe'],
+  )
+})

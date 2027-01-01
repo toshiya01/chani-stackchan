@@ -157,7 +157,7 @@ export class NetworkService {
     this.#transition({ type: 'scan-started' })
     const main = this.#requested.ssid
     const known: SavedWiFi[] = [
-      ...(main && this.#requested.password ? [{ ssid: main, password: this.#requested.password }] : []),
+      ...(main ? [{ ssid: main, password: this.#requested.password ?? '' }] : []),
       ...this.#networks,
     ]
     const seen: Array<{ ssid: string; rssi: number }> = []
@@ -255,7 +255,7 @@ export class NetworkService {
   }
 
   #notifyConnected(): void {
-    if (this.#ssid != null && this.#password) this.#handleJoined(this.#ssid, this.#password)
+    if (this.#ssid != null) this.#handleJoined(this.#ssid, this.#password ?? '')
     this.#handleConnected?.()
   }
 

@@ -3,6 +3,8 @@ export type RawWiFiScanResult = {
   SSID?: string
   rssi?: number
   RSSI?: number
+  /** ECMA-419 security name; 'none' is an open network. */
+  security?: string
 }
 
 export type ScanWiFiNetworksOptions = {

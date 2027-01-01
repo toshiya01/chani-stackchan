@@ -81,7 +81,7 @@ esptool --chip esp32s3 write-flash 0x0 chani-cores3-v1.0.0.bin
 | 項目 | 意味 | 例 |
 |---|---|---|
 | `openaiApiKey` | **必須。** OpenAI API キー | `"sk-..."` |
-| `wifi` | Wi-Fi の名前・パスワード | `{"ssid":"...","password":"..."}` |
+| `wifi` | Wi-Fi の名前・パスワード。オープン Wi-Fi は `""`（接続後にログイン画面が出るものは使えません） | `{"ssid":"...","password":"..."}` |
 | `wifiNetworks` | 追加で覚える Wi-Fi（最大10個、電波の強いものに接続） | `[{"ssid":"...","password":"..."}]` |
 | `language` | 画面の言語 `ko` / `en` / `ja` / `zh-CN` | `"ja"` |
 | `timezone` | タイムゾーン | `"Asia/Tokyo"` |

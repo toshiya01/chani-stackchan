@@ -81,7 +81,7 @@ Tap the head again to end the conversation.
 | Key | Meaning | Example |
 |---|---|---|
 | `openaiApiKey` | **Required.** Your OpenAI API key | `"sk-..."` |
-| `wifi` | Wi-Fi name and password | `{"ssid":"...","password":"..."}` |
+| `wifi` | Wi-Fi name and password. Use `""` for an open network (ones with a login page do not work) | `{"ssid":"...","password":"..."}` |
 | `wifiNetworks` | More networks to remember (up to 10; the strongest is used) | `[{"ssid":"...","password":"..."}]` |
 | `language` | Screen language `ko` / `en` / `ja` / `zh-CN` | `"en"` |
 | `timezone` | Time zone | `"America/New_York"` |

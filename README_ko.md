@@ -81,7 +81,7 @@ esptool --chip esp32s3 write-flash 0x0 chani-cores3-v1.0.0.bin
 | 항목 | 뜻 | 예 |
 |---|---|---|
 | `openaiApiKey` | **필수.** OpenAI API 키 | `"sk-..."` |
-| `wifi` | 와이파이 이름·비밀번호 | `{"ssid":"...","password":"..."}` |
+| `wifi` | 와이파이 이름·비밀번호. 개방형은 비밀번호를 `""`로(접속 뒤 로그인 화면이 뜨는 곳은 안 됨) | `{"ssid":"...","password":"..."}` |
 | `wifiNetworks` | 추가로 기억할 와이파이(최대 10개, 신호 센 곳에 연결) | `[{"ssid":"...","password":"..."}]` |
 | `language` | 화면 언어 `ko` / `en` / `ja` / `zh-CN` | `"ko"` |
 | `timezone` | 시간대 | `"Asia/Seoul"` |
